@@ -183,6 +183,7 @@ class iomadoidcclient {
         global $SESSION;
 
         $nonce = 'N' . uniqid();
+        $codeverifier = static::generate_pkce_verifier();
 
         $params = [
             'response_type' => 'code',
@@ -190,11 +191,14 @@ class iomadoidcclient {
             'scope' => $this->scope,
             'nonce' => $nonce,
             'response_mode' => 'form_post',
-            'state' => $this->getnewstate($nonce, $stateparams),
+            'state' => $this->getnewstate($nonce, $stateparams, $codeverifier),
             'redirect_uri' => $this->redirecturi,
+            'code_challenge' => static::pkce_challenge($codeverifier),
+            'code_challenge_method' => 'S256',
         ];
 
-        if (iomad::get_config('auth_iomadoidc', 'idptype') != AUTH_IOMADOIDC_IDP_TYPE_MICROSOFT_IDENTITY_PLATFORM) {
+        // The resource parameter is Microsoft Entra ID (v1.0) specific; other providers reject unknown targets.
+        if (iomad::get_config('auth_iomadoidc', 'idptype') == AUTH_IOMADOIDC_IDP_TYPE_MICROSOFT_ENTRA_ID) {
             $params['resource'] = $this->tokenresource;
         }
 
@@ -247,9 +251,10 @@ class iomadoidcclient {
      *
      * @param string $nonce The generated nonce value.
      * @param array $stateparams
+     * @param string|null $codeverifier PKCE code verifier bound to this authorization request.
      * @return string The new state value.
      */
-    protected function getnewstate($nonce, array $stateparams = []) {
+    protected function getnewstate($nonce, array $stateparams = [], ?string $codeverifier = null) {
         global $DB;
         $staterec = new \stdClass();
         $staterec->sesskey = sesskey();
@@ -257,8 +262,38 @@ class iomadoidcclient {
         $staterec->nonce = $nonce;
         $staterec->timecreated = time();
         $staterec->additionaldata = serialize($stateparams);
+        $staterec->codeverifier = $codeverifier;
         $DB->insert_record('auth_iomadoidc_state', $staterec);
         return $staterec->state;
+    }
+
+    /**
+     * Generate a PKCE code verifier (RFC 7636): 43 characters from 32 random bytes, base64url without padding.
+     *
+     * @return string
+     */
+    public static function generate_pkce_verifier(): string {
+        return rtrim(strtr(base64_encode(random_bytes(32)), '+/', '-_'), '=');
+    }
+
+    /**
+     * Derive the S256 PKCE code challenge for a verifier.
+     *
+     * @param string $codeverifier
+     * @return string
+     */
+    public static function pkce_challenge(string $codeverifier): string {
+        return rtrim(strtr(base64_encode(hash('sha256', $codeverifier, true)), '+/', '-_'), '=');
+    }
+
+    /**
+     * Check that a value is a syntactically valid PKCE code verifier (RFC 7636 section 4.1).
+     *
+     * @param string|null $codeverifier
+     * @return bool
+     */
+    public static function is_valid_pkce_verifier(?string $codeverifier): bool {
+        return is_string($codeverifier) && preg_match('/^[A-Za-z0-9\-._~]{43,128}$/', $codeverifier) === 1;
     }
 
     /**
@@ -327,7 +362,8 @@ class iomadoidcclient {
             'client_secret' => $this->clientsecret,
         ];
 
-        if (iomad::get_config('auth_iomadoidc', 'idptype') != AUTH_IOMADOIDC_IDP_TYPE_MICROSOFT_IDENTITY_PLATFORM) {
+        // The resource parameter is Microsoft Entra ID (v1.0) specific; other providers reject unknown targets.
+        if (iomad::get_config('auth_iomadoidc', 'idptype') == AUTH_IOMADOIDC_IDP_TYPE_MICROSOFT_ENTRA_ID) {
             $params['resource'] = $this->tokenresource;
         }
 
@@ -344,11 +380,15 @@ class iomadoidcclient {
      * Exchange an authorization code for an access token.
      *
      * @param string $code An authorization code.
+     * @param string $codeverifier The PKCE code verifier stored with the authorization request.
      * @return array Received parameters.
      */
-    public function tokenrequest($code) {
+    public function tokenrequest($code, string $codeverifier) {
         if (empty($this->endpoints['token'])) {
             throw new moodle_exception('erroriomadoidcclientnotokenendpoint', 'auth_iomadoidc');
+        }
+        if (!static::is_valid_pkce_verifier($codeverifier)) {
+            throw new moodle_exception('errorauthpkcemissing', 'auth_iomadoidc');
         }
 
         $params = [
@@ -356,6 +396,7 @@ class iomadoidcclient {
             'grant_type' => 'authorization_code',
             'code' => $code,
             'redirect_uri' => $this->redirecturi,
+            'code_verifier' => $codeverifier,
         ];
 
         switch (iomad::get_config('auth_iomadoidc', 'clientauthmethod')) {

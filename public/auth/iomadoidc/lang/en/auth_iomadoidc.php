@@ -247,6 +247,7 @@ $string['errorauthnocredsandendpoints'] = 'Please configure OpenID Connect clien
 $string['errorauthnohttpclient'] = 'Please set an HTTP client.';
 $string['errorauthnoidtoken'] = 'OpenID Connect id_token not received.';
 $string['errorauthnoaccesstoken'] = 'Access token not received.';
+$string['errorauthpkcemissing'] = 'The sign-in request is missing its PKCE proof. Please start the sign-in again.';
 $string['errorauthunknownstate'] = 'Unknown state.';
 $string['errorauthuseralreadyconnected'] = 'You\'re already connected to a different OpenID Connect user.';
 $string['errorauthuserconnectedtodifferent'] = 'The OpenID Connect user that authenticated is already connected to a Moodle user.';

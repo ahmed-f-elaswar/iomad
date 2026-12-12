@@ -29,6 +29,7 @@ namespace auth_iomadoidc\loginflow;
 use auth_iomadoidc\event\user_authed;
 use auth_iomadoidc\event\user_created;
 use auth_iomadoidc\event\user_rename_attempt;
+use auth_iomadoidc\iomadoidcclient;
 use auth_iomadoidc\jwt;
 use auth_iomadoidc\utils;
 use context_system;
@@ -390,11 +391,16 @@ class authcode extends base {
             }
         }
         $SESSION->stateadditionaldata = $additionaldata;
+        $codeverifier = $staterec->codeverifier ?? null;
         $DB->delete_records('auth_iomadoidc_state', ['id' => $staterec->id]);
+        if (!iomadoidcclient::is_valid_pkce_verifier($codeverifier)) {
+            utils::debug('Authorization state has no PKCE code verifier.', __METHOD__);
+            throw new moodle_exception('errorauthpkcemissing', 'auth_iomadoidc');
+        }
 
         // Get token from auth code.
         $client = $this->get_iomadoidcclient();
-        $tokenparams = $client->tokenrequest($authparams['code']);
+        $tokenparams = $client->tokenrequest($authparams['code'], $codeverifier);
         if (!isset($tokenparams['id_token'])) {
             throw new moodle_exception('errorauthnoidtoken', 'auth_iomadoidc');
         }

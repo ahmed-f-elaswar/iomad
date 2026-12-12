@@ -129,4 +129,66 @@ final class iomadoidcclient_test extends \advanced_testcase {
             $this->assertEquals($uri, $client->get_endpoint($type));
         }
     }
+
+    /**
+     * Authorization requests carry an S256 challenge derived from the verifier stored with the state.
+     *
+     * @covers \auth_iomadoidc\iomadoidcclient::getauthrequestparams
+     */
+    public function test_authrequest_params_include_s256_pkce_challenge(): void {
+        global $DB;
+        $client = new \auth_iomadoidc\tests\mockiomadoidcclient(new \auth_iomadoidc\tests\mockhttpclient());
+        $client->setcreds('id', 'secret', 'https://example.com/redirect', 'resource', 'openid');
+
+        $params = $client->getauthrequestparams();
+
+        $this->assertSame('S256', $params['code_challenge_method']);
+        $staterec = $DB->get_record('auth_iomadoidc_state', ['state' => $params['state']], '*', MUST_EXIST);
+        $this->assertTrue(iomadoidcclient::is_valid_pkce_verifier($staterec->codeverifier));
+        $this->assertSame(iomadoidcclient::pkce_challenge($staterec->codeverifier), $params['code_challenge']);
+        $this->assertStringNotContainsString($staterec->codeverifier, http_build_query($params));
+
+        $other = $client->getauthrequestparams();
+        $this->assertNotSame($params['code_challenge'], $other['code_challenge']);
+    }
+
+    /**
+     * The RFC 7636 appendix B example verifier yields the documented challenge.
+     *
+     * @covers \auth_iomadoidc\iomadoidcclient::pkce_challenge
+     */
+    public function test_pkce_challenge_matches_rfc7636_example(): void {
+        $this->assertSame(
+            'E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM',
+            iomadoidcclient::pkce_challenge('dBjftJeZ4CVP-mJ0kz23hRNiZnFJVM2cWE4yhs1KvJw')
+        );
+    }
+
+    /**
+     * Token requests send the verifier and refuse to run without a valid one.
+     *
+     * @covers \auth_iomadoidc\iomadoidcclient::tokenrequest
+     */
+    public function test_tokenrequest_sends_verifier_and_rejects_missing_verifier(): void {
+        $httpclient = new \auth_iomadoidc\tests\mockhttpclient();
+        $client = new \auth_iomadoidc\tests\mockiomadoidcclient($httpclient);
+        $client->setcreds('id', 'secret', 'https://example.com/redirect', 'resource', 'openid');
+        $client->setendpoints(['token' => 'https://example.com/token']);
+        $httpclient->set_response(json_encode(['id_token' => 'idtoken', 'access_token' => 'token']));
+        $verifier = iomadoidcclient::generate_pkce_verifier();
+
+        $client->tokenrequest('authcode', $verifier);
+        parse_str($httpclient->lastpostfields, $sent);
+        $this->assertSame($verifier, $sent['code_verifier']);
+        $this->assertSame('authcode', $sent['code']);
+
+        $httpclient->lastpostfields = null;
+        try {
+            $client->tokenrequest('authcode', 'short');
+            $this->fail('A token request without a valid PKCE verifier must fail.');
+        } catch (\moodle_exception $e) {
+            $this->assertSame('errorauthpkcemissing', $e->errorcode);
+        }
+        $this->assertNull($httpclient->lastpostfields);
+    }
 }

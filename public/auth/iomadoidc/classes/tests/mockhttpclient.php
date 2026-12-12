@@ -37,6 +37,9 @@ class mockhttpclient extends \auth_iomadoidc\httpclient {
     /** @var int The index of the current response. */
     protected $curresponse = 0;
 
+    /** @var mixed The POST fields of the most recent request. */
+    public $lastpostfields = null;
+
     /**
      * Set a response to return.
      *
@@ -68,6 +71,7 @@ class mockhttpclient extends \auth_iomadoidc\httpclient {
      * @return string The set response.
      */
     protected function request($url, $options = []) {
+        $this->lastpostfields = $options['CURLOPT_POSTFIELDS'] ?? null;
         if (isset($this->mockresponse[$this->curresponse])) {
             $response = $this->mockresponse[$this->curresponse];
             $this->curresponse++;

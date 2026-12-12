@@ -586,6 +586,16 @@ function xmldb_auth_iomadoidc_upgrade($oldversion) {
         upgrade_plugin_savepoint(true, 2025100601.01, 'auth', 'iomadoidc');
     }
 
+    if ($oldversion < 2026042000.01) {
+        // Store the PKCE code verifier with each authorization request state.
+        $table = new xmldb_table('auth_iomadoidc_state');
+        $field = new xmldb_field('codeverifier', XMLDB_TYPE_CHAR, '128', null, null, null, null, 'additionaldata');
+        if (!$dbman->field_exists($table, $field)) {
+            $dbman->add_field($table, $field);
+        }
+        upgrade_plugin_savepoint(true, 2026042000.01, 'auth', 'iomadoidc');
+    }
+
     return true;
 }
 
