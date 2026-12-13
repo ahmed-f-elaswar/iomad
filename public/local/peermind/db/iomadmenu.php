@@ -1,0 +1,44 @@
+<?php
+// This file is part of Moodle - http://moodle.org/
+//
+// Moodle is free software: you can redistribute it and/or modify
+// it under the terms of the GNU General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// Moodle is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+// GNU General Public License for more details.
+//
+// You should have received a copy of the GNU General Public License
+// along with Moodle.  If not, see <http://www.gnu.org/licenses/>.
+
+/**
+ * IOMAD company administration menu entries.
+ *
+ * @package    local_peermind
+ * @copyright  2026 Peer Mind maintainers
+ * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
+ */
+
+/**
+ * Menu entries for the IOMAD company administration dashboard.
+ *
+ * @return array
+ */
+function local_peermind_menu() {
+    return [
+        'peermindcompanyai' => [
+            'category' => 'CompanyAdmin',
+            'tab' => 1,
+            'name' => get_string('companyai', 'local_peermind'),
+            'url' => '/local/peermind/companyai.php',
+            'cap' => 'local/peermind:manageai',
+            'icondefault' => 'report',
+            'style' => 'company',
+            'icon' => 'fa-wand-magic-sparkles',
+            'iconsmall' => 'fa-gear',
+        ],
+    ];
+}

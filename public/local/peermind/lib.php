@@ -1,0 +1,68 @@
+<?php
+// This file is part of Moodle - http://moodle.org/
+//
+// Moodle is free software: you can redistribute it and/or modify
+// it under the terms of the GNU General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// Moodle is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+// GNU General Public License for more details.
+//
+// You should have received a copy of the GNU General Public License
+// along with Moodle.  If not, see <http://www.gnu.org/licenses/>.
+
+/**
+ * Callbacks.
+ *
+ * @package    local_peermind
+ * @copyright  2026 Peer Mind maintainers
+ * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
+ */
+
+/**
+ * Organization guard, called by require_login() for every user including site administrators.
+ *
+ * @param mixed $courseorid
+ * @param bool $autologinguest
+ * @param mixed $cm
+ * @param bool $setwantsurltome
+ * @param bool $preventredirect
+ */
+function local_peermind_after_require_login($courseorid, $autologinguest, $cm, $setwantsurltome, $preventredirect) {
+    \local_peermind\guard::check($courseorid, $cm);
+}
+
+/**
+ * Add Nextcloud profile links to the IOMAD profile page.
+ *
+ * @param \core_user\output\myprofile\tree $tree
+ * @param stdClass $user
+ * @param bool $iscurrentuser
+ * @param stdClass|null $course
+ */
+function local_peermind_myprofile_navigation(\core_user\output\myprofile\tree $tree, $user, $iscurrentuser, $course) {
+    $links = \local_peermind\profile::links((int) $user->id, (bool) $iscurrentuser);
+    if (!$links) {
+        return;
+    }
+    $tree->add_category(new \core_user\output\myprofile\category('peermind',
+        get_string('profilecategory', 'local_peermind'), 'contact'));
+    foreach ($links as $key => $url) {
+        $tree->add_node(new \core_user\output\myprofile\node('peermind', $key, get_string($key, 'local_peermind'),
+            null, $url));
+    }
+}
+
+/**
+ * Restrict web-service results that IOMAD does not filter by company.
+ *
+ * @param stdClass $externalfunctioninfo
+ * @param array $params
+ * @return mixed False to run the function normally.
+ */
+function local_peermind_override_webservice_execution($externalfunctioninfo, $params) {
+    return \local_peermind\webservice_filter::execute($externalfunctioninfo, $params);
+}
