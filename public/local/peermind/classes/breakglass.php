@@ -77,6 +77,8 @@ final class breakglass {
             'relateduserid' => $userid,
             'other' => ['companyid' => $companyid, 'timeexpires' => $session->timeexpires],
         ])->trigger();
+        audit::record('break_glass_opened', $companyid, $userid, $reason,
+            ['sessionId' => (int) $session->id, 'expiresAt' => gmdate('Y-m-d\\TH:i:s\\Z', $session->timeexpires)]);
         return $session;
     }
 
@@ -102,6 +104,8 @@ final class breakglass {
             'relateduserid' => $session->userid,
             'other' => ['companyid' => $session->companyid, 'closedreason' => $reason],
         ])->trigger();
+        audit::record('break_glass_closed', (int) $session->companyid, (int) $session->userid, null,
+            ['sessionId' => (int) $session->id, 'closedReason' => $reason]);
         return true;
     }
 

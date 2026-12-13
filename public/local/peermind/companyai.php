@@ -26,6 +26,7 @@ use local_iomad\custom_context\context_company;
 use local_iomad\iomad;
 use local_peermind\ai\company_ai;
 use local_peermind\ai\company_provider_form;
+use local_peermind\ai\narrowing;
 
 require(__DIR__ . '/../../config.php');
 
@@ -52,10 +53,31 @@ $PAGE->set_heading(format_string($company->name));
 $manager = \core\di::get(\core_ai\manager::class);
 $instance = company_ai::get_instance($companyid);
 
+// Parent organization limits (contract 4a): false = no parent, null = Peer Mind could not answer (saving is refused).
+$parentlimits = null;
+$parenterror = '';
+try {
+    $parentlimits = narrowing::parent_limits($companyid);
+} catch (moodle_exception $e) {
+    $parenterror = $e->getMessage();
+}
+
 // Instance and action switches.
 $action = optional_param('action', '', PARAM_ALPHA);
 if ($action !== '' && $instance) {
     require_sesskey();
+    $enabling = $action === 'enable' || ($action === 'setaction' && optional_param('state', 0, PARAM_BOOL));
+    if ($enabling) {
+        if ($parentlimits === null) {
+            redirect($url, get_string('aiparentunavailable', 'local_peermind'), null, \core\output\notification::NOTIFY_ERROR);
+        }
+        $wanted = $action === 'enable' ? (narrowing::own_limits_of($instance)['actions'])
+            : [required_param('actionname', PARAM_ALPHAEXT)];
+        if ($parentlimits !== false && array_diff($wanted, $parentlimits['actions'])) {
+            redirect($url, get_string('aiparentdisallows', 'local_peermind', implode(', ', array_diff($wanted, $parentlimits['actions']))),
+                null, \core\output\notification::NOTIFY_ERROR);
+        }
+    }
     if ($action === 'enable') {
         $manager->enable_provider_instance($instance);
     } else if ($action === 'disable') {
@@ -63,7 +85,7 @@ if ($action !== '' && $instance) {
     } else if ($action === 'setaction') {
         $actionname = required_param('actionname', PARAM_ALPHAEXT);
         $actionclass = 'core_ai\\aiactions\\' . $actionname;
-        if (!array_key_exists($actionclass, $instance->actionconfig)) {
+        if (!in_array($actionclass, \aiprovider_peermind\provider::get_action_list(), true)) {
             throw new moodle_exception('error:actionnotfound', 'core_ai', $url, $actionname);
         }
         $manager->set_action_state('aiprovider_peermind', $actionname, required_param('state', PARAM_BOOL),
@@ -80,7 +102,7 @@ if ($instance) {
     $configs['id'] = $instance->id;
     $configs['name'] = $instance->name;
 }
-$mform = new company_provider_form($url, ['providerconfigs' => $configs]);
+$mform = new company_provider_form($url, ['providerconfigs' => $configs, 'parentlimits' => $parentlimits]);
 if ($mform->is_cancelled()) {
     redirect($url);
 }
@@ -103,6 +125,15 @@ if ($data = $mform->get_data()) {
 echo $OUTPUT->header();
 echo $OUTPUT->heading($title);
 echo html_writer::tag('p', get_string('companyai_intro', 'local_peermind'));
+if ($parentlimits === null) {
+    echo $OUTPUT->notification(get_string('aiparentunavailable', 'local_peermind') . ' ' . s($parenterror), 'error');
+} else if ($parentlimits !== false) {
+    echo $OUTPUT->notification(get_string('aiparentlimits', 'local_peermind', (object) [
+        'actions' => $parentlimits['actions'] ? implode(', ', $parentlimits['actions']) : get_string('none'),
+        'user' => $parentlimits['userratelimit'] ?? get_string('unlimited'),
+        'company' => $parentlimits['companyratelimit'] ?? get_string('unlimited'),
+    ]), 'info');
+}
 $mform->display();
 
 if ($instance) {
@@ -115,8 +146,8 @@ if ($instance) {
     echo $OUTPUT->heading(get_string('companyai_actions', 'local_peermind'), 3);
     $table = new html_table();
     $table->head = [get_string('action'), get_string('status'), ''];
-    foreach ($instance->actionconfig as $actionclass => $settings) {
-        $enabled = !empty($settings['enabled']);
+    foreach (\aiprovider_peermind\provider::get_action_list() as $actionclass) {
+        $enabled = !empty($instance->actionconfig[$actionclass]['enabled']);
         $table->data[] = [
             $actionclass::get_name(),
             get_string($enabled ? 'enabled' : 'disabled', 'core_admin'),

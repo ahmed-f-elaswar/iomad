@@ -41,11 +41,15 @@ final class observer {
      * @param \core\event\base $event
      */
     public static function module_changed(\core\event\base $event): void {
+        $companyid = company::for_course_safe((int) $event->courseid);
+        if ($companyid) {
+            ai\company_ai::sync_modules($companyid);
+        }
         $modname = $event->other['modulename'] ?? '';
         if (!in_array($modname, ['quiz', 'assign'], true)) {
             return;
         }
-        if (company::for_course_safe((int) $event->courseid)) {
+        if ($companyid) {
             recalculate_module::queue((int) $event->objectid);
         }
     }
@@ -98,10 +102,21 @@ final class observer {
      * @param \core\event\config_log_created $event
      */
     public static function config_changed(\core\event\config_log_created $event): void {
-        if (($event->other['plugin'] ?? '') !== 'local_peermind' || !in_array($event->other['name'], self::GUARD_SETTINGS, true)) {
+        $plugin = (string) ($event->other['plugin'] ?? 'core');
+        $name = (string) $event->other['name'];
+        $ours = $plugin === 'local_peermind' && in_array($name, self::GUARD_SETTINGS, true);
+        $secret = $name === 'peermindcredential';
+        $details = ['plugin' => $plugin, 'name' => $name];
+        if ($ours && !$secret) {
+            // Values are sent only for the plugin's own non-secret settings; other settings may hold secrets.
+            $details += ['oldValue' => (string) ($event->other['oldvalue'] ?? ''), 'value' => (string) ($event->other['value'] ?? '')];
+        }
+        $disabled = $plugin === 'local_peermind' && $name === 'guardenabled' && empty($event->other['value']);
+        audit::record($disabled ? 'guard_disabled' : 'admin_setting_changed', null,
+            $event->userid ? (int) $event->userid : null, null, $details);
+        if (!$ours) {
             return;
         }
-        $secret = $event->other['name'] === 'peermindcredential';
         guard_setting_changed::create([
             'context' => \context_system::instance(),
             'other' => [

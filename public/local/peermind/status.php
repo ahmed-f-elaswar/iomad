@@ -34,6 +34,10 @@ $configured = \local_peermind\peermind_client::is_configured();
 echo $OUTPUT->notification(get_string($configured ? 'status_configured' : 'status_notconfigured', 'local_peermind'),
     $configured ? 'success' : 'error');
 
+$pending = \local_peermind\audit::pending();
+echo $OUTPUT->notification(get_string('status_auditpending', 'local_peermind') . ': ' . $pending,
+    $pending ? 'warning' : 'info');
+
 echo $OUTPUT->heading(get_string('status_failures', 'local_peermind'), 3);
 $failures = $DB->get_records('local_peermind_sync', null, 'timemodified DESC', '*', 0, 200);
 $table = new html_table();

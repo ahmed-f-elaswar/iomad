@@ -27,7 +27,8 @@ use core_privacy\local\request\writer;
 /**
  * Privacy provider.
  *
- * Override tracking is stored in module contexts; failure records and break-glass sessions in the system context.
+ * Override tracking is stored in module contexts; failure records, break-glass sessions and queued audit events in the
+ * system context. Queued audit events are anonymised rather than deleted, so they still reach Peer Mind.
  * Deleting tracking records does not delete the quiz overrides or assignment extensions themselves; those belong to
  * mod_quiz and mod_assign and are handled by their providers.
  *
@@ -65,7 +66,14 @@ class provider implements
             'reason' => 'privacy:metadata:breakglass:reason',
             'timecreated' => 'privacy:metadata:breakglass:timecreated',
         ], 'privacy:metadata:breakglass');
+        $collection->add_database_table('local_peermind_audit', [
+            'actoruserid' => 'privacy:metadata:audit:actoruserid',
+            'reason' => 'privacy:metadata:audit:reason',
+            'details' => 'privacy:metadata:audit:details',
+            'timeoccurred' => 'privacy:metadata:audit:timeoccurred',
+        ], 'privacy:metadata:audit');
         $collection->add_external_location_link('peermind', [
+            'actorIomadUserId' => 'privacy:metadata:peermind:actor',
             'iomadUserId' => 'privacy:metadata:peermind:userid',
             'iomadCompanyId' => 'privacy:metadata:peermind:companyid',
         ], 'privacy:metadata:peermind');
@@ -86,7 +94,8 @@ class provider implements
             ['level' => CONTEXT_MODULE, 'userid' => $userid]);
         global $DB;
         if ($DB->record_exists('local_peermind_sync', ['userid' => $userid])
-                || $DB->record_exists('local_peermind_breakglass', ['userid' => $userid])) {
+                || $DB->record_exists('local_peermind_breakglass', ['userid' => $userid])
+                || $DB->record_exists('local_peermind_audit', ['actoruserid' => $userid])) {
             $contextlist->add_system_context();
         }
         return $contextlist;
@@ -101,6 +110,7 @@ class provider implements
         } else if ($context->contextlevel == CONTEXT_SYSTEM) {
             $userlist->add_from_sql('userid', 'SELECT userid FROM {local_peermind_sync}', []);
             $userlist->add_from_sql('userid', 'SELECT userid FROM {local_peermind_breakglass}', []);
+            $userlist->add_from_sql('actoruserid', 'SELECT actoruserid FROM {local_peermind_audit} WHERE actoruserid IS NOT NULL', []);
         }
     }
 
@@ -133,8 +143,15 @@ class provider implements
                     'timecreated' => transform::datetime($r->timecreated),
                     'timeexpires' => transform::datetime($r->timeexpires),
                 ], $DB->get_records('local_peermind_breakglass', ['userid' => $userid])));
+                $audit = array_values(array_map(fn($r) => (object) [
+                    'type' => $r->type,
+                    'companyid' => $r->companyid,
+                    'reason' => $r->reason,
+                    'details' => $r->details,
+                    'timeoccurred' => transform::datetime($r->timeoccurred),
+                ], $DB->get_records('local_peermind_audit', ['actoruserid' => $userid])));
                 writer::with_context($context)->export_data($subcontext,
-                    (object) ['failures' => $sync, 'breakglass' => $sessions]);
+                    (object) ['failures' => $sync, 'breakglass' => $sessions, 'auditqueue' => $audit]);
             }
         }
     }
@@ -156,6 +173,8 @@ class provider implements
         } else if ($context->contextlevel == CONTEXT_SYSTEM) {
             $DB->delete_records('local_peermind_sync');
             $DB->delete_records('local_peermind_breakglass');
+            // Queued audit events are kept for delivery, without personal data.
+            $DB->execute('UPDATE {local_peermind_audit} SET actoruserid = NULL, reason = NULL');
         }
     }
 
@@ -190,6 +209,7 @@ class provider implements
         } else if ($context->contextlevel == CONTEXT_SYSTEM) {
             $DB->delete_records_select('local_peermind_sync', "userid $insql", $params);
             $DB->delete_records_select('local_peermind_breakglass', "userid $insql", $params);
+            $DB->execute("UPDATE {local_peermind_audit} SET actoruserid = NULL, reason = NULL WHERE actoruserid $insql", $params);
         }
     }
 }

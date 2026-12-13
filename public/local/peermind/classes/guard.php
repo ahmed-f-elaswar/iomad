@@ -151,6 +151,8 @@ final class guard {
      * @param int $companyid
      */
     private static function refuse(string $script, int $companyid): never {
+        global $USER;
+        audit::record('site_admin_refused', $companyid ?: null, (int) $USER->id, null, ['script' => $script]);
         siteadmin_access_refused::create([
             'context' => \context_system::instance(),
             'other' => ['script' => $script, 'companyid' => $companyid],

@@ -105,6 +105,64 @@ final class company_ai {
             }
             $DB->delete_records('local_peermind_aicourse', ['id' => $record->id]);
         }
+        return $changed + self::sync_modules($companyid);
+    }
+
+    /**
+     * Keep each activity's enabled AI actions within the organization's enabled actions.
+     *
+     * Actions the organization switched off are set to 0 in `course_modules.enabledaiactions` (the original value is
+     * recorded once); when every action is allowed again the recorded value is restored. Only the organization's own
+     * settings are used here; parent limits are enforced per request.
+     *
+     * @param int $companyid
+     * @return int Number of activities changed.
+     */
+    public static function sync_modules(int $companyid): int {
+        global $DB;
+        $instance = self::get_instance($companyid);
+        $all = array_map(fn(string $class): string => $class::get_basename(), \aiprovider_peermind\provider::get_action_list());
+        $allowed = $instance ? narrowing::own_limits_of($instance)['actions'] : $all;
+        $blocked = array_values(array_diff($all, $allowed));
+        $changed = 0;
+        $courses = [];
+
+        if (!$blocked) {
+            foreach ($DB->get_records('local_peermind_aimodule', ['companyid' => $companyid]) as $record) {
+                $cm = $DB->get_record('course_modules', ['id' => $record->cmid], 'id, course');
+                if ($cm) {
+                    $DB->set_field('course_modules', 'enabledaiactions', $record->previousvalue, ['id' => $cm->id]);
+                    $courses[$cm->course] = true;
+                    $changed++;
+                }
+                $DB->delete_records('local_peermind_aimodule', ['id' => $record->id]);
+            }
+        } else if (($courseids = company::course_ids($companyid))) {
+            [$insql, $params] = $DB->get_in_or_equal($courseids);
+            foreach ($DB->get_records_select('course_modules', "course $insql", $params, 'id', 'id, course, enabledaiactions')
+                    as $cm) {
+                $current = $cm->enabledaiactions === null ? null : (array) json_decode($cm->enabledaiactions, true);
+                $wanted = [];
+                foreach ($all as $action) {
+                    // Unset means every action is on (core treats a missing list as all enabled).
+                    $wanted[$action] = in_array($action, $blocked, true) ? 0 : (int) ($current === null ? 1 : ($current[$action] ?? 0));
+                }
+                $encoded = json_encode($wanted);
+                if ($encoded === $cm->enabledaiactions) {
+                    continue;
+                }
+                if (!$DB->record_exists('local_peermind_aimodule', ['cmid' => $cm->id])) {
+                    $DB->insert_record('local_peermind_aimodule', (object) ['cmid' => $cm->id, 'companyid' => $companyid,
+                        'previousvalue' => $cm->enabledaiactions, 'timecreated' => \core\di::get(\core\clock::class)->time()]);
+                }
+                $DB->set_field('course_modules', 'enabledaiactions', $encoded, ['id' => $cm->id]);
+                $courses[$cm->course] = true;
+                $changed++;
+            }
+        }
+        foreach (array_keys($courses) as $courseid) {
+            rebuild_course_cache($courseid, true);
+        }
         return $changed;
     }
 

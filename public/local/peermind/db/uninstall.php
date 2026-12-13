@@ -15,7 +15,8 @@
 // along with Moodle.  If not, see <http://www.gnu.org/licenses/>.
 
 /**
- * Uninstall hook: record the removal of the guard so it is visible in the configuration log.
+ * Uninstall hook: Peer Mind must accept the plugin_uninstalled audit event (and every queued event) before the
+ * plugin and its queue are removed; otherwise uninstalling is refused so no event is lost.
  *
  * @package    local_peermind
  * @copyright  2026 Peer Mind maintainers
@@ -23,12 +24,18 @@
  */
 
 /**
- * Record plugin removal.
+ * Report the removal, or refuse it.
  *
  * @return bool
  */
 function xmldb_local_peermind_uninstall() {
+    global $USER;
     add_to_config_log('pluginstate', 'installed', 'uninstalled', 'local_peermind');
-    debugging('local_peermind uninstalled: the Peer Mind organization guard is no longer active.', DEBUG_NORMAL);
+    \local_peermind\audit::record('plugin_uninstalled', null, empty($USER->id) ? null : (int) $USER->id, null, ['stage' => 'requested'], false);
+    try {
+        \local_peermind\audit::flush();
+    } catch (\local_peermind\peermind_exception $e) {
+        throw new \moodle_exception('uninstallblocked', 'local_peermind', '', $e->getMessage());
+    }
     return true;
 }

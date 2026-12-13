@@ -177,4 +177,40 @@ final class services_test extends \advanced_testcase {
         $this->assertEquals(0, $DB->get_field('course', 'enableaitools', ['id' => $teacheroff->id]),
             'A teacher\'s own choice is left alone');
     }
+
+    public function test_activity_ai_actions_follow_the_organizations_enabled_actions(): void {
+        global $DB;
+        $this->resetAfterTest();
+        $this->configure_peermind();
+        $companyid = $this->create_test_company();
+        $course = $this->getDataGenerator()->create_course();
+        $this->add_company_course($companyid, (int) $course->id);
+        $page = $this->getDataGenerator()->create_module('page', ['course' => $course->id]);
+        $forum = $this->getDataGenerator()->create_module('forum', ['course' => $course->id]);
+        $DB->set_field('course_modules', 'enabledaiactions', json_encode(['generate_text' => 0, 'summarise_text' => 1]),
+            ['id' => $forum->cmid]);
+        $manager = \core\di::get(\core_ai\manager::class);
+        $instance = $manager->create_provider_instance(classname: ai\company_ai::PROVIDER_CLASS, name: 'Org AI', enabled: true,
+            config: ['companyid' => $companyid]);
+        $actions = $instance->actionconfig;
+        $actions[\core_ai\aiactions\summarise_text::class]['enabled'] = false;
+        $instance = $manager->update_provider_instance(provider: $instance, actionconfig: $actions);
+
+        $cms = $DB->count_records('course_modules', ['course' => $course->id]);
+        $this->assertSame($cms, ai\company_ai::sync_modules($companyid));
+        $pageactions = json_decode($DB->get_field('course_modules', 'enabledaiactions', ['id' => $page->cmid]), true);
+        $this->assertSame(['generate_text' => 1, 'summarise_text' => 0, 'explain_text' => 1, 'generate_image' => 1],
+            $pageactions);
+        $forumactions = json_decode($DB->get_field('course_modules', 'enabledaiactions', ['id' => $forum->cmid]), true);
+        $this->assertSame(0, $forumactions['generate_text'], 'A teacher\'s own switch-off is kept');
+        $this->assertSame(0, $forumactions['summarise_text']);
+        $this->assertSame(0, ai\company_ai::sync_modules($companyid), 'Nothing to change on a second run');
+
+        $actions[\core_ai\aiactions\summarise_text::class]['enabled'] = true;
+        $manager->update_provider_instance(provider: $instance, actionconfig: $actions);
+        $this->assertSame($cms, ai\company_ai::sync_modules($companyid));
+        $this->assertNull($DB->get_field('course_modules', 'enabledaiactions', ['id' => $page->cmid]));
+        $this->assertSame(json_encode(['generate_text' => 0, 'summarise_text' => 1]),
+            $DB->get_field('course_modules', 'enabledaiactions', ['id' => $forum->cmid]));
+    }
 }

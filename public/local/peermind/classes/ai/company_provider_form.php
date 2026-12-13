@@ -35,4 +35,17 @@ class company_provider_form extends \core_ai\form\ai_provider_form {
         $this->_form->setConstant('aiprovider', 'aiprovider_peermind');
         $this->_form->hardFreeze('aiprovider');
     }
+
+    #[\Override]
+    public function validation($data, $files) {
+        $errors = parent::validation($data, $files);
+        // Parent limits are loaded by the page: false = no parent organization, null = Peer Mind could not answer.
+        $parent = $this->_customdata['parentlimits'] ?? null;
+        if ($parent === null) {
+            $errors['name'] = get_string('aiparentunavailable', 'local_peermind');
+        } else if ($parent !== false) {
+            $errors += narrowing::validate_settings($parent, $data);
+        }
+        return $errors;
+    }
 }

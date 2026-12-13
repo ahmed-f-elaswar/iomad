@@ -108,4 +108,19 @@ trait helper_trait {
             'approvals' => $approvals,
         ]));
     }
+
+    /**
+     * A 200 ai-limits response (contract section 4a).
+     *
+     * @param int $companyid
+     * @param int|null $parentid
+     * @return Response
+     */
+    protected function ai_limits_response(int $companyid, ?int $parentid = null): Response {
+        return new Response(200, ['Content-Type' => 'application/json'], json_encode([
+            'iomadCompanyId' => $companyid,
+            'parentIomadCompanyId' => $parentid,
+            'parentLimits' => null,
+        ]));
+    }
 }

@@ -86,21 +86,124 @@ class peermind_client {
      * @return string Generated text.
      */
     public function run_ai_task(int $companyid, int $userid, string $action, string $prompt, int $contextid): string {
-        if (!in_array($action, self::AI_ACTIONS, true)) {
-            throw new \coding_exception('Unsupported AI action ' . $action);
+        if ($action === 'generate_image' || !in_array($action, self::AI_ACTIONS, true)) {
+            throw new \coding_exception('Unsupported text AI action ' . $action);
         }
-        $response = $this->send('POST', '/api/iomad/ai/tasks', [
+        $body = $this->post_ai_task($companyid, $userid, $action, $prompt, $contextid);
+        if (!isset($body['text']) || !is_string($body['text'])) {
+            throw new peermind_exception('peermindinvalidresponse', 200, 'ai task');
+        }
+        return $body['text'];
+    }
+
+    /** @var string[] Image media types allowed by contract section 4b, with file extensions. */
+    public const IMAGE_TYPES = ['image/png' => 'png', 'image/jpeg' => 'jpg', 'image/webp' => 'webp'];
+
+    /**
+     * Generate an image through Peer Mind (contract section 4b).
+     *
+     * @param int $companyid
+     * @param int $userid
+     * @param string $prompt
+     * @param int $contextid
+     * @return array{mediaType: string, bytes: string, width: int, height: int} Validated image.
+     */
+    public function run_ai_image(int $companyid, int $userid, string $prompt, int $contextid): array {
+        $body = $this->post_ai_task($companyid, $userid, 'generate_image', $prompt, $contextid);
+        $image = $body['image'] ?? null;
+        $type = is_array($image) ? ($image['mediaType'] ?? null) : null;
+        $bytes = is_array($image) && is_string($image['dataBase64'] ?? null) ? base64_decode($image['dataBase64'], true) : false;
+        if (!isset(self::IMAGE_TYPES[$type]) || $bytes === false || $bytes === ''
+                || !is_int($image['width'] ?? null) || !is_int($image['height'] ?? null)) {
+            throw new peermind_exception('peermindinvalidresponse', 200, 'image');
+        }
+        $info = @getimagesizefromstring($bytes);
+        if (!$info || $info['mime'] !== $type || $info[0] !== $image['width'] || $info[1] !== $image['height']) {
+            throw new peermind_exception('peermindinvalidresponse', 200, 'image content');
+        }
+        return ['mediaType' => $type, 'bytes' => $bytes, 'width' => $image['width'], 'height' => $image['height']];
+    }
+
+    /**
+     * Send an AI task and check the completed status.
+     *
+     * @param int $companyid
+     * @param int $userid
+     * @param string $action
+     * @param string $prompt
+     * @param int $contextid
+     * @return array Decoded body.
+     */
+    private function post_ai_task(int $companyid, int $userid, string $action, string $prompt, int $contextid): array {
+        $body = $this->decode($this->send('POST', '/api/iomad/ai/tasks', [
             'iomadCompanyId' => $companyid,
             'iomadUserId' => $userid,
             'action' => $action,
             'prompt' => $prompt,
             'contextId' => $contextid,
-        ]);
-        $body = $this->decode($response);
-        if (($body['status'] ?? null) !== 'completed' || !isset($body['text']) || !is_string($body['text'])) {
-            throw new peermind_exception('peermindinvalidresponse', 200, 'ai task');
+        ]));
+        if (($body['status'] ?? null) !== 'completed') {
+            throw new peermind_exception('peermindinvalidresponse', 200, 'ai task status');
         }
-        return $body['text'];
+        return $body;
+    }
+
+    /** @var string[] Audit event types defined by contract section 4a. */
+    public const AUDIT_TYPES = ['break_glass_opened', 'break_glass_closed', 'site_admin_refused', 'guard_disabled',
+        'plugin_uninstalled', 'admin_setting_changed'];
+
+    /**
+     * Report one audit event (contract section 4a). Only `202` counts as delivered.
+     *
+     * @param array $event Body fields as defined by the contract.
+     */
+    public function post_audit_event(array $event): void {
+        if (!in_array($event['type'] ?? null, self::AUDIT_TYPES, true)) {
+            throw new \coding_exception('Unsupported audit event type');
+        }
+        $this->send('POST', '/api/iomad/audit-events', $event, 202);
+    }
+
+    /**
+     * The parent relationship of a company for AI narrowing (contract section 4a).
+     *
+     * @param int $companyid
+     * @return array{iomadCompanyId: int, parentIomadCompanyId: ?int, parentLimits: ?array}
+     */
+    public function get_ai_limits(int $companyid): array {
+        $body = $this->decode($this->send('GET', '/api/iomad/companies/' . $companyid . '/ai-limits'));
+        $parent = $body['parentIomadCompanyId'] ?? null;
+        $limits = $body['parentLimits'] ?? null;
+        if (($body['iomadCompanyId'] ?? null) !== $companyid || !array_key_exists('parentIomadCompanyId', $body)
+                || ($parent !== null && (!is_int($parent) || $parent <= 0 || $parent === $companyid))
+                || !array_key_exists('parentLimits', $body) || ($limits !== null && !self::valid_limits($limits))) {
+            throw new peermind_exception('peermindinvalidresponse', 200, 'ai-limits');
+        }
+        return ['iomadCompanyId' => $companyid, 'parentIomadCompanyId' => $parent, 'parentLimits' => $limits];
+    }
+
+    /**
+     * Shape check for `parentLimits`.
+     *
+     * @param mixed $limits
+     * @return bool
+     */
+    private static function valid_limits(mixed $limits): bool {
+        if (!is_array($limits) || !isset($limits['enabledActions']) || !is_array($limits['enabledActions'])
+                || !array_key_exists('userRateLimit', $limits) || !array_key_exists('companyRateLimit', $limits)) {
+            return false;
+        }
+        foreach ($limits['enabledActions'] as $action) {
+            if (!is_string($action)) {
+                return false;
+            }
+        }
+        foreach (['userRateLimit', 'companyRateLimit'] as $key) {
+            if ($limits[$key] !== null && (!is_int($limits[$key]) || $limits[$key] < 0)) {
+                return false;
+            }
+        }
+        return true;
     }
 
     /**
@@ -161,9 +264,10 @@ class peermind_client {
      * @param string $method
      * @param string $path
      * @param array|null $json
-     * @return ResponseInterface A 200 response.
+     * @param int $expected The only status that counts as success.
+     * @return ResponseInterface
      */
-    private function send(string $method, string $path, ?array $json = null): ResponseInterface {
+    private function send(string $method, string $path, ?array $json = null, int $expected = 200): ResponseInterface {
         if (!self::is_configured()) {
             throw new peermind_exception('peermindnotconfigured');
         }
@@ -185,7 +289,7 @@ class peermind_client {
             throw new peermind_exception('peermindunreachable', 0, get_class($e));
         }
         $status = $response->getStatusCode();
-        if ($status === 200) {
+        if ($status === $expected) {
             return $response;
         }
         $errorcode = match (true) {
@@ -206,7 +310,7 @@ class peermind_client {
      */
     private function decode(ResponseInterface $response): array {
         try {
-            $body = json_decode((string) $response->getBody(), true, 32, JSON_THROW_ON_ERROR);
+            $body = json_decode((string) $response->getBody(), true, 32, JSON_THROW_ON_ERROR | JSON_BIGINT_AS_STRING);
         } catch (\JsonException $e) {
             throw new peermind_exception('peermindinvalidresponse', 200, 'json');
         }
