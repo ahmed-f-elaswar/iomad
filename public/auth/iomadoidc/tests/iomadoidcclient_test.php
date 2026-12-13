@@ -160,7 +160,7 @@ final class iomadoidcclient_test extends \advanced_testcase {
     public function test_pkce_challenge_matches_rfc7636_example(): void {
         $this->assertSame(
             'E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM',
-            iomadoidcclient::pkce_challenge('dBjftJeZ4CVP-mJ0kz23hRNiZnFJVM2cWE4yhs1KvJw')
+            iomadoidcclient::pkce_challenge('dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk')
         );
     }
 
