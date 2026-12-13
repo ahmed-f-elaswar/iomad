@@ -33,28 +33,37 @@ abstract class abstract_processor extends process_base {
 
     #[\Override]
     protected function query_ai_api(): array {
-        /** @var provider $provider */
-        $provider = $this->provider;
         try {
-            $text = (new peermind_client())->run_ai_task(
-                $provider->get_companyid(),
-                (int) $this->action->get_configuration('userid'),
-                $this->action::get_basename(),
-                (string) $this->action->get_configuration('prompttext'),
-                (int) $this->action->get_configuration('contextid'),
-            );
+            return $this->run(new peermind_client(), $this->provider);
         } catch (peermind_exception $e) {
             if ($e->status === 409) {
                 return (new \core_ai\error\base(409, get_string('error:aiunavailable', 'aiprovider_peermind')))
                     ->get_error_details();
             }
-            $status = $e->status > 0 ? $e->status : 503;
+            $status = match ($e->errorcode) {
+                'peermindinvalidresponse' => 502,
+                'imagetypeunsupported' => 415,
+                default => $e->status > 0 ? $e->status : 503,
+            };
             return \core_ai\error\factory::create($status, $e->getMessage())->get_error_details();
         }
-        return [
-            'success' => true,
-            'generatedcontent' => $text,
-            'model' => self::MODEL,
-        ];
+    }
+
+    /**
+     * Run the task; Peer Mind failures are thrown as peermind_exception.
+     *
+     * @param peermind_client $client
+     * @param provider $provider
+     * @return array Successful response data.
+     */
+    protected function run(peermind_client $client, provider $provider): array {
+        $text = $client->run_ai_task(
+            $provider->get_companyid(),
+            (int) $this->action->get_configuration('userid'),
+            $this->action::get_basename(),
+            (string) $this->action->get_configuration('prompttext'),
+            (int) $this->action->get_configuration('contextid'),
+        );
+        return ['success' => true, 'generatedcontent' => $text, 'model' => self::MODEL];
     }
 }

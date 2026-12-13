@@ -16,6 +16,7 @@
 
 namespace aiprovider_peermind;
 
+use local_peermind\ai\narrowing;
 use local_peermind\company;
 use local_peermind\peermind_client;
 
@@ -24,7 +25,8 @@ use local_peermind\peermind_client;
  *
  * Each instance belongs to one company (config `companyid`, set by the local_peermind organization AI page) and refuses
  * requests from any other company, so core's provider loop reaches the requesting organization's own instance.
- * Image generation is not offered: the Peer Mind contract returns text only.
+ * Sub-organizations (separate top-level companies) are limited by their parent organization's settings, using the parent
+ * relationship from Peer Mind. Images (contract section 4b) are stored as the requester's draft file.
  *
  * @package    aiprovider_peermind
  * @copyright  2026 Peer Mind maintainers
@@ -37,6 +39,7 @@ class provider extends \core_ai\provider {
             \core_ai\aiactions\generate_text::class,
             \core_ai\aiactions\summarise_text::class,
             \core_ai\aiactions\explain_text::class,
+            \core_ai\aiactions\generate_image::class,
         ];
     }
 
@@ -65,18 +68,36 @@ class provider extends \core_ai\provider {
             return self::refusal(get_string('error:othercompany', 'aiprovider_peermind'));
         }
 
+        // A sub-organization may only narrow its parent organization's settings.
+        $userlimit = !empty($this->config['enableuserratelimit']) ? (int) $this->config['userratelimit'] : null;
+        $companylimit = !empty($this->config['enableglobalratelimit']) ? (int) $this->config['globalratelimit'] : null;
+        try {
+            $parent = narrowing::parent_limits($companyid);
+        } catch (\moodle_exception $e) {
+            return (new \core_ai\error\base(503, get_string('error:limitsunavailable', 'aiprovider_peermind', $e->getMessage()),
+                'internal'))->get_error_details();
+        }
+        if ($parent !== false) {
+            if (!in_array($action::get_basename(), $parent['actions'], true)) {
+                return self::refusal(get_string('error:parentdisallows', 'aiprovider_peermind'));
+            }
+            $effective = narrowing::intersect(
+                ['actions' => [], 'userratelimit' => $userlimit, 'companyratelimit' => $companylimit], $parent);
+            [$userlimit, $companylimit] = [$effective['userratelimit'], $effective['companyratelimit']];
+        }
+
         // Rate limits are counted per organization, not across every instance of this provider.
         $ratelimiter = \core\di::get(\core_ai\rate_limiter::class);
         $component = 'aiprovider_peermind_company' . $companyid;
-        if (!empty($this->config['enableuserratelimit']) && !$ratelimiter->check_user_rate_limit(
+        if ($userlimit !== null && !$ratelimiter->check_user_rate_limit(
                 component: $component,
-                ratelimit: (int) $this->config['userratelimit'],
+                ratelimit: $userlimit,
                 userid: (int) $action->get_configuration('userid'))) {
             return (new \core_ai\error\ratelimit(get_string('error:429:internaluser', 'core_ai')))->get_error_details();
         }
-        if (!empty($this->config['enableglobalratelimit']) && !$ratelimiter->check_global_rate_limit(
+        if ($companylimit !== null && !$ratelimiter->check_global_rate_limit(
                 component: $component,
-                ratelimit: (int) $this->config['globalratelimit'])) {
+                ratelimit: $companylimit)) {
             return (new \core_ai\error\ratelimit(get_string('error:429:internalsitewide', 'core_ai')))->get_error_details();
         }
         return true;

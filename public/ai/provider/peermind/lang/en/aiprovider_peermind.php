@@ -24,6 +24,8 @@
 
 defined('MOODLE_INTERNAL') || die();
 
+$string['error:limitsunavailable'] = 'The organization\'s AI limits could not be checked with Peer Mind: {$a}';
+$string['error:parentdisallows'] = 'The parent organization does not allow this AI action.';
 $string['error:aiunavailable'] = 'AI is not available for this organization.';
 $string['error:othercompany'] = 'This AI provider instance belongs to another organization.';
 $string['error:nocompany'] = 'The organization of this request could not be determined.';
