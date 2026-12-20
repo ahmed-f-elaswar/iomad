@@ -148,12 +148,14 @@ final class provider_test extends \advanced_testcase {
     }
 
     /**
-     * Make company B a sub-organization of company A in the mocked Peer Mind for each listed request.
+     * Make company B a sub-organization of company A, in IOMAD and in the mocked Peer Mind for each listed request.
      *
      * @param \GuzzleHttp\Handler\MockHandler $mock
      * @param array ...$extra Responses after the relationship lookups.
      */
     private function child_of_a(\GuzzleHttp\Handler\MockHandler $mock, Response ...$extra): void {
+        global $DB;
+        $DB->set_field('local_iomad_companies', 'parentid', $this->companya, ['id' => $this->companyb]);
         $mock->append($this->ai_limits_response($this->companyb, $this->companya), $this->ai_limits_response($this->companya),
             ...$extra);
     }
@@ -204,6 +206,8 @@ final class provider_test extends \advanced_testcase {
     }
 
     public function test_parent_cycles_and_unknown_parents_fail_explicitly(): void {
+        global $DB;
+        $DB->set_field('local_iomad_companies', 'parentid', $this->companya, ['id' => $this->companyb]);
         $this->instance($this->companyb);
         ['mock' => $mock] = $this->get_mocked_http_client();
         $mock->append($this->ai_limits_response($this->companyb, $this->companya),
@@ -297,5 +301,179 @@ final class provider_test extends \advanced_testcase {
         $this->assertSame(502, $mismatch->get_errorcode());
         $unavailable = $this->manager->process_action($this->image_action());
         $this->assertSame(409, $unavailable->get_errorcode());
+    }
+
+    /**
+     * A completed text task response.
+     *
+     * @return Response
+     */
+    private function completed(): Response {
+        return new Response(200, ['Content-Type' => 'application/json'], json_encode(['status' => 'completed', 'text' => 'ok']));
+    }
+
+    /**
+     * A 403 response of the AI task endpoint.
+     *
+     * @param string|null $code Error code in the body, or none.
+     * @return Response
+     */
+    private function forbidden(?string $code): Response {
+        return new Response(403, ['Content-Type' => 'application/json'],
+            json_encode($code === null ? ['message' => 'Forbidden'] : ['code' => $code, 'message' => 'Refused']));
+    }
+
+    public function test_category_requests_belong_to_the_company_owning_the_category(): void {
+        global $DB;
+        $this->instance($this->companya);
+        $this->instance($this->companyb);
+        // IOMAD hides company categories from non-members, so the categories are created as an administrator.
+        $this->setAdminUser();
+        $root = (int) $DB->get_field('local_iomad_companies', 'coursecategoryid', ['id' => $this->companya]);
+        $category = $this->getDataGenerator()->create_category(['parent' => $root]);
+        $unowned = $this->getDataGenerator()->create_category();
+        $history = [];
+        ['mock' => $mock] = $this->get_mocked_http_client($history);
+        $mock->append($this->ai_limits_response($this->companya), $this->forbidden('organization_membership_required'));
+
+        // The requester belongs only to company B; the category is inside company A's.
+        $response = $this->manager->process_action(new generate_text(contextid: \context_coursecat::instance($category->id)->id,
+            userid: (int) $this->user->id, prompttext: 'x'));
+
+        $this->assertFalse($response->get_success());
+        $this->assertSame(403, $response->get_errorcode());
+        $this->assertCount(2, $history);
+        $this->assertSame($this->companya, json_decode((string) $history[1]['request']->getBody(), true)['iomadCompanyId'],
+            'Routed through the organization owning the category, where Peer Mind checks membership');
+
+        $refused = $this->manager->process_action(new generate_text(contextid: \context_coursecat::instance($unowned->id)->id,
+            userid: (int) $this->user->id, prompttext: 'x'));
+        $this->assertSame(403, $refused->get_errorcode());
+        $this->assertCount(2, $history, 'A category no organization owns is refused without calling Peer Mind');
+    }
+
+    public function test_owning_instance_outcome_is_returned_and_usage_counts_it_once(): void {
+        global $DB;
+        $companyc = $this->create_test_company();
+        $this->instance($this->companya);
+        $this->instance($this->companyb);
+        $this->instance($companyc);
+        $history = [];
+        ['mock' => $mock] = $this->get_mocked_http_client($history);
+        $mock->append($this->ai_limits_response($this->companyb), new Response(503),
+            $this->ai_limits_response($this->companyb), $this->completed());
+
+        $failed = $this->manager->process_action($this->action());
+        $this->assertFalse($failed->get_success());
+        $this->assertSame(503, $failed->get_errorcode(), 'The owning instance\'s failure, not a later instance\'s refusal');
+        $this->assertCount(2, $history, 'Only the owning instance called Peer Mind');
+        $this->assertTrue($this->manager->process_action($this->action())->get_success());
+
+        $this->assertSame(5, $DB->count_records('ai_action_register'), 'Core records every instance it tried');
+        $this->assertSame(['generate_text' => [1, 1]], \local_peermind\ai\company_ai::usage($this->companyb, 0),
+            'Usage counts only the owning instance\'s outcomes');
+    }
+
+    public function test_an_organization_without_ai_gets_its_own_refusal(): void {
+        $this->instance($this->companya);
+        $this->instance($this->create_test_company());
+        $history = [];
+        $this->get_mocked_http_client($history);
+
+        $response = $this->manager->process_action($this->action());
+
+        $this->assertSame(403, $response->get_errorcode());
+        $this->assertSame(get_string('error:companyaioff', 'aiprovider_peermind'), $response->get_errormessage());
+        $this->assertSame([], $history);
+    }
+
+    public function test_membership_refusal_is_reported_as_such(): void {
+        $this->instance($this->companyb);
+        ['mock' => $mock] = $this->get_mocked_http_client();
+        $mock->append($this->ai_limits_response($this->companyb), $this->forbidden('organization_membership_required'));
+
+        $response = $this->manager->process_action($this->action());
+
+        $this->assertSame(403, $response->get_errorcode());
+        $this->assertSame(get_string('peermindnotmember', 'local_peermind', 403), $response->get_errormessage());
+        $client = new \local_peermind\peermind_client();
+        foreach (['iomad_plugin_credential_revoked' => 'peermindcredentialrejected', 'unexpected' => 'peermindhttperror',
+                '' => 'peermindhttperror'] as $code => $expected) {
+            $mock->append($this->forbidden($code === '' ? null : $code));
+            try {
+                $client->run_ai_task($this->companyb, (int) $this->user->id, 'generate_text', 'x', 1);
+                $this->fail('Expected a refusal');
+            } catch (\local_peermind\peermind_exception $e) {
+                $this->assertSame($expected, $e->errorcode, "403 with code '{$code}'");
+            }
+        }
+    }
+
+    public function test_peermind_fails_closed_while_another_provider_is_enabled(): void {
+        global $DB;
+        $this->instance($this->companyb);
+        $this->manager->create_provider_instance(classname: \aiprovider_openai\provider::class, name: 'Direct OpenAI',
+            enabled: true, config: ['apikey' => 'test-key']);
+        $history = [];
+        ['mock' => $mock] = $this->get_mocked_http_client($history);
+        $mock->append($this->ai_limits_response($this->companyb), new Response(503), new Response(500));
+
+        try {
+            $this->manager->process_action($this->action());
+            $this->fail('Expected Peer Mind to fail closed');
+        } catch (\moodle_exception $e) {
+            $this->assertSame('error:foreignprovider', $e->errorcode);
+        }
+        $this->assertSame([], $history, 'Neither Peer Mind nor the other provider received the request');
+        $this->assertSame([get_string('aiforeignprovider', 'local_peermind', 'Direct OpenAI')],
+            \local_peermind\ai\company_ai::provider_problems());
+
+        $DB->set_field('course', 'enableaitools', 1, ['id' => $this->courseb->id]);
+        try {
+            \local_peermind\ai\company_ai::sync_courses($this->companyb);
+            $this->fail('Expected the organization\'s AI settings to be undeterminable');
+        } catch (\moodle_exception $e) {
+            $this->assertSame('aiforeignprovider', $e->errorcode);
+        }
+        $this->assertEquals(0, $DB->get_field('course', 'enableaitools', ['id' => $this->courseb->id]),
+            'AI tools are switched off while the other provider is enabled');
+    }
+
+    public function test_duplicate_instances_of_an_organization_are_refused(): void {
+        $this->instance($this->companyb, ['enableuserratelimit' => 1, 'userratelimit' => 1]);
+        $this->instance($this->companyb);
+        $history = [];
+        ['mock' => $mock] = $this->get_mocked_http_client($history);
+        $mock->append($this->ai_limits_response($this->companyb), $this->completed(), $this->ai_limits_response($this->companyb),
+            $this->ai_limits_response($this->companyb), $this->completed());
+
+        foreach ([1, 2] as $attempt) {
+            $response = $this->manager->process_action($this->action());
+            $this->assertFalse($response->get_success(), "Request {$attempt}");
+            $this->assertSame(409, $response->get_errorcode(), "Request {$attempt}");
+        }
+        $this->assertSame([], $history, 'No prompt reached Peer Mind');
+        $this->assertSame([get_string('aiduplicateinstances', 'local_peermind', $this->companyb)],
+            \local_peermind\ai\company_ai::provider_problems());
+    }
+
+    public function test_parent_organization_must_match_iomad(): void {
+        global $DB;
+        $this->instance($this->companyb);
+
+        // Peer Mind reports company A as the parent, but in IOMAD company B has none.
+        $history = [];
+        ['mock' => $mock] = $this->get_mocked_http_client($history);
+        $mock->append($this->ai_limits_response($this->companyb, $this->companya), $this->ai_limits_response($this->companya));
+        $this->assertSame(503, $this->manager->process_action($this->action())->get_errorcode());
+        $this->assertCount(1, $history, 'Refused at the first disagreement');
+
+        // IOMAD has company A as the parent, but Peer Mind reports none.
+        $DB->set_field('local_iomad_companies', 'parentid', $this->companya, ['id' => $this->companyb]);
+        $history = [];
+        ['mock' => $mock] = $this->get_mocked_http_client($history);
+        $mock->append($this->ai_limits_response($this->companyb), $this->completed());
+        $this->assertSame(503, $this->manager->process_action($this->action())->get_errorcode());
+        $this->assertCount(1, $history, 'No AI task was sent');
     }
 }

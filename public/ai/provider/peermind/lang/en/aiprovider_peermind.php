@@ -24,11 +24,14 @@
 
 defined('MOODLE_INTERNAL') || die();
 
-$string['error:limitsunavailable'] = 'The organization\'s AI limits could not be checked with Peer Mind: {$a}';
-$string['error:parentdisallows'] = 'The parent organization does not allow this AI action.';
 $string['error:aiunavailable'] = 'AI is not available for this organization.';
-$string['error:othercompany'] = 'This AI provider instance belongs to another organization.';
+$string['error:companyaioff'] = 'AI, or this AI action, is switched off for this organization.';
+$string['error:duplicateinstances'] = 'This organization has more than one Peer Mind AI provider instance, so its AI is refused until a site administrator removes the extra instance.';
+$string['error:foreignprovider'] = 'AI is refused while an AI provider other than Peer Mind is enabled: {$a}. A site administrator must disable it.';
+$string['error:limitsunavailable'] = 'The organization\'s AI limits could not be determined: {$a}';
 $string['error:nocompany'] = 'The organization of this request could not be determined.';
+$string['error:othercompany'] = 'This AI provider instance belongs to another organization.';
+$string['error:parentdisallows'] = 'The parent organization does not allow this AI action.';
 $string['pluginname'] = 'Peer Mind (Nextcloud AI)';
 $string['privacy:metadata'] = 'Prompts are sent to Peer Mind, which runs them through the organization\'s Nextcloud account.';
 $string['privacy:metadata:peermind'] = 'Data sent to Peer Mind for an AI task.';

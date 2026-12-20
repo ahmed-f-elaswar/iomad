@@ -172,6 +172,8 @@ final class services_test extends \advanced_testcase {
         $manager->create_provider_instance(classname: ai\company_ai::PROVIDER_CLASS, name: 'Org AI', enabled: true,
             config: ['companyid' => $companyid]);
         $this->assertTrue(ai\company_ai::is_enabled($companyid));
+        ['mock' => $mock] = $this->get_mocked_http_client();
+        $mock->append($this->ai_limits_response($companyid));
         $this->assertSame(1, ai\company_ai::sync_courses($companyid));
         $this->assertEquals($original, $DB->get_field('course', 'enableaitools', ['id' => $course->id]));
         $this->assertEquals(0, $DB->get_field('course', 'enableaitools', ['id' => $teacheroff->id]),
@@ -195,6 +197,9 @@ final class services_test extends \advanced_testcase {
         $actions = $instance->actionconfig;
         $actions[\core_ai\aiactions\summarise_text::class]['enabled'] = false;
         $instance = $manager->update_provider_instance(provider: $instance, actionconfig: $actions);
+        ['mock' => $mock] = $this->get_mocked_http_client();
+        $mock->append($this->ai_limits_response($companyid), $this->ai_limits_response($companyid),
+            $this->ai_limits_response($companyid));
 
         $cms = $DB->count_records('course_modules', ['course' => $course->id]);
         $this->assertSame($cms, ai\company_ai::sync_modules($companyid));
@@ -212,5 +217,207 @@ final class services_test extends \advanced_testcase {
         $this->assertNull($DB->get_field('course_modules', 'enabledaiactions', ['id' => $page->cmid]));
         $this->assertSame(json_encode(['generate_text' => 0, 'summarise_text' => 1]),
             $DB->get_field('course_modules', 'enabledaiactions', ['id' => $forum->cmid]));
+    }
+
+    /**
+     * An enabled organization AI instance for a company.
+     *
+     * @param int $companyid
+     * @param string[] $off Actions switched off.
+     * @return \core_ai\provider
+     */
+    private function org_instance(int $companyid, array $off = []): \core_ai\provider {
+        $instance = \core\di::get(\core_ai\manager::class)->create_provider_instance(classname: ai\company_ai::PROVIDER_CLASS,
+            name: 'Org AI', enabled: true, config: ['companyid' => $companyid]);
+        return $this->switch_off($instance, $off);
+    }
+
+    /**
+     * Switch exactly the listed actions off in an instance.
+     *
+     * @param \core_ai\provider $instance
+     * @param string[] $off Action base names.
+     * @return \core_ai\provider
+     */
+    private function switch_off(\core_ai\provider $instance, array $off): \core_ai\provider {
+        $actions = $instance->actionconfig;
+        foreach (array_keys($actions) as $class) {
+            $actions[$class]['enabled'] = !in_array($class::get_basename(), $off, true);
+        }
+        return \core\di::get(\core_ai\manager::class)->update_provider_instance(provider: $instance, actionconfig: $actions);
+    }
+
+    /**
+     * An activity's decoded AI actions.
+     *
+     * @param int $cmid
+     * @return array|null Null when unset (every action on).
+     */
+    private function actions_of(int $cmid): ?array {
+        global $DB;
+        $value = $DB->get_field('course_modules', 'enabledaiactions', ['id' => $cmid]);
+        return $value === null ? null : json_decode($value, true);
+    }
+
+    /**
+     * Set an activity's AI actions as a teacher saving the activity form does.
+     *
+     * @param int $cmid
+     * @param int[] $values Action base name => 1 or 0.
+     */
+    private function teacher_sets(int $cmid, array $values): void {
+        global $DB;
+        $DB->set_field('course_modules', 'enabledaiactions', json_encode($values), ['id' => $cmid]);
+    }
+
+    /**
+     * A company with one course.
+     *
+     * @return array [company id, course]
+     */
+    private function company_with_course(): array {
+        $companyid = $this->create_test_company();
+        $course = $this->getDataGenerator()->create_course();
+        $this->add_company_course($companyid, (int) $course->id);
+        return [$companyid, $course];
+    }
+
+    public function test_an_action_allowed_again_returns_unless_the_teacher_had_it_off(): void {
+        $this->resetAfterTest();
+        $this->configure_peermind();
+        [$companyid, $course] = $this->company_with_course();
+        $page = $this->getDataGenerator()->create_module('page', ['course' => $course->id]);
+        $forum = $this->getDataGenerator()->create_module('forum', ['course' => $course->id]);
+        $this->teacher_sets((int) $forum->cmid,
+            ['generate_text' => 1, 'summarise_text' => 0, 'explain_text' => 1, 'generate_image' => 1]);
+        $instance = $this->org_instance($companyid, ['summarise_text', 'explain_text']);
+        ['mock' => $mock] = $this->get_mocked_http_client();
+        $mock->append($this->ai_limits_response($companyid), $this->ai_limits_response($companyid));
+
+        ai\company_ai::sync_modules($companyid);
+        $this->switch_off($instance, ['explain_text']);
+        ai\company_ai::sync_modules($companyid);
+
+        $this->assertSame(['generate_text' => 1, 'summarise_text' => 1, 'explain_text' => 0, 'generate_image' => 1],
+            $this->actions_of((int) $page->cmid), 'The action allowed again returns; the one still blocked stays off');
+        $this->assertSame(['generate_text' => 1, 'summarise_text' => 0, 'explain_text' => 0, 'generate_image' => 1],
+            $this->actions_of((int) $forum->cmid), 'The teacher\'s own switch-off is kept');
+    }
+
+    public function test_teacher_choices_made_during_a_restriction_are_kept(): void {
+        global $DB;
+        $this->resetAfterTest();
+        $this->configure_peermind();
+        [$companyid, $course] = $this->company_with_course();
+        $page = $this->getDataGenerator()->create_module('page', ['course' => $course->id]);
+        $forum = $this->getDataGenerator()->create_module('forum', ['course' => $course->id]);
+        $this->teacher_sets((int) $forum->cmid,
+            ['generate_text' => 1, 'summarise_text' => 0, 'explain_text' => 1, 'generate_image' => 1]);
+        $instance = $this->org_instance($companyid, ['summarise_text']);
+        ['mock' => $mock] = $this->get_mocked_http_client();
+        $mock->append($this->ai_limits_response($companyid), $this->ai_limits_response($companyid),
+            $this->ai_limits_response($companyid));
+        ai\company_ai::sync_modules($companyid);
+
+        // While summarising is blocked, a teacher switches text generation off in the page and summarising on in the forum;
+        // the activity update runs the synchronisation again.
+        $this->teacher_sets((int) $page->cmid,
+            ['generate_text' => 0, 'summarise_text' => 0, 'explain_text' => 1, 'generate_image' => 1]);
+        $this->teacher_sets((int) $forum->cmid,
+            ['generate_text' => 1, 'summarise_text' => 1, 'explain_text' => 1, 'generate_image' => 1]);
+        ai\company_ai::sync_modules($companyid);
+        $this->assertSame(0, $this->actions_of((int) $forum->cmid)['summarise_text'], 'Still blocked');
+
+        $this->switch_off($instance, []);
+        ai\company_ai::sync_modules($companyid);
+        $this->assertSame(['generate_text' => 0, 'summarise_text' => 1, 'explain_text' => 1, 'generate_image' => 1],
+            $this->actions_of((int) $page->cmid), 'Only the plugin\'s own switch-off is undone');
+        $this->assertSame(['generate_text' => 1, 'summarise_text' => 1, 'explain_text' => 1, 'generate_image' => 1],
+            $this->actions_of((int) $forum->cmid), 'The teacher\'s newer choice wins over the value before the restriction');
+        $this->assertSame(0, $DB->count_records('local_peermind_aimodule'));
+    }
+
+    public function test_activities_recorded_before_forced_actions_were_tracked_are_released(): void {
+        global $DB;
+        $this->resetAfterTest();
+        $this->configure_peermind();
+        [$companyid, $course] = $this->company_with_course();
+        $page = $this->getDataGenerator()->create_module('page', ['course' => $course->id]);
+        // An earlier plugin version switched summarising off and recorded only the original (unset) value.
+        $this->teacher_sets((int) $page->cmid,
+            ['generate_text' => 1, 'summarise_text' => 0, 'explain_text' => 1, 'generate_image' => 1]);
+        $DB->insert_record('local_peermind_aimodule', (object) ['cmid' => $page->cmid, 'companyid' => $companyid,
+            'previousvalue' => null, 'timecreated' => time()]);
+        $this->org_instance($companyid);
+        ['mock' => $mock] = $this->get_mocked_http_client();
+        $mock->append($this->ai_limits_response($companyid));
+
+        $this->assertSame(1, ai\company_ai::sync_modules($companyid));
+        $this->assertNull($this->actions_of((int) $page->cmid));
+        $this->assertSame(0, $DB->count_records('local_peermind_aimodule'));
+    }
+
+    public function test_child_activities_and_courses_follow_the_parent_organization(): void {
+        global $DB;
+        $this->resetAfterTest();
+        $this->configure_peermind();
+        $parentid = $this->create_test_company();
+        [$childid, $course] = $this->company_with_course();
+        $DB->set_field('local_iomad_companies', 'parentid', $parentid, ['id' => $childid]);
+        $page = $this->getDataGenerator()->create_module('page', ['course' => $course->id]);
+        $parent = $this->org_instance($parentid, ['explain_text']);
+        $this->org_instance($childid);
+        ['mock' => $mock] = $this->get_mocked_http_client();
+        $mock->append($this->ai_limits_response($childid, $parentid), $this->ai_limits_response($parentid),
+            $this->ai_limits_response($childid, $parentid), $this->ai_limits_response($parentid));
+
+        ai\company_ai::sync_modules($childid);
+        $this->assertSame(['generate_text' => 1, 'summarise_text' => 1, 'explain_text' => 0, 'generate_image' => 1],
+            $this->actions_of((int) $page->cmid), 'An action the parent switched off is hidden in the child');
+
+        \core\di::get(\core_ai\manager::class)->disable_provider_instance($parent);
+        ai\company_ai::sync_courses($childid);
+        $this->assertEquals(0, $DB->get_field('course', 'enableaitools', ['id' => $course->id]),
+            'The child\'s courses lose AI tools when the parent switches AI off');
+        $this->assertSame(0, $mock->count(), 'The parent relationship was read from Peer Mind each time');
+    }
+
+    public function test_changes_of_a_parent_reach_its_child_organizations(): void {
+        global $DB;
+        $this->resetAfterTest();
+        $this->configure_peermind();
+        $parentid = $this->create_test_company();
+        [$childid, $course] = $this->company_with_course();
+        $DB->set_field('local_iomad_companies', 'parentid', $parentid, ['id' => $childid]);
+        $parent = $this->org_instance($parentid);
+        $this->org_instance($childid);
+        \core\di::get(\core_ai\manager::class)->disable_provider_instance($parent);
+        ['mock' => $mock] = $this->get_mocked_http_client();
+        $mock->append($this->ai_limits_response($childid, $parentid), $this->ai_limits_response($parentid));
+
+        ai\company_ai::sync_tree($parentid);
+
+        $this->assertEquals(0, $DB->get_field('course', 'enableaitools', ['id' => $course->id]));
+        $this->assertSame(0, $mock->count());
+    }
+
+    public function test_unknown_limits_switch_ai_tools_off_and_fail_explicitly(): void {
+        global $DB;
+        $this->resetAfterTest();
+        $this->configure_peermind();
+        [$companyid, $course] = $this->company_with_course();
+        $DB->set_field('course', 'enableaitools', 1, ['id' => $course->id]);
+        $this->org_instance($companyid);
+        ['mock' => $mock] = $this->get_mocked_http_client();
+        $mock->append(new Response(503));
+
+        try {
+            ai\company_ai::sync_courses($companyid);
+            $this->fail('Expected the unanswered parent relationship to be reported');
+        } catch (peermind_exception $e) {
+            $this->assertSame('peermindunavailable', $e->errorcode);
+        }
+        $this->assertEquals(0, $DB->get_field('course', 'enableaitools', ['id' => $course->id]),
+            'AI tools are switched off while the limits cannot be determined');
     }
 }

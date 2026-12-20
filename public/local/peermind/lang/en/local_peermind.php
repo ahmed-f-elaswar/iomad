@@ -24,11 +24,16 @@
 
 defined('MOODLE_INTERNAL') || die();
 
+$string['aiduplicateinstances'] = 'Organization {$a} has more than one Peer Mind AI provider instance. Its AI is refused, and AI tools are hidden in its courses, until a site administrator removes the extra instance.';
+$string['aiforeignprovider'] = 'The AI provider instance "{$a}" is enabled but is not the Peer Mind provider. Peer Mind AI refuses every request, and AI tools are hidden in organizations\' courses, until it is disabled.';
 $string['aiparentcycle'] = 'The parent organizations reported by Peer Mind form a cycle or are nested too deeply.';
 $string['aiparentdisallows'] = 'The parent organization does not allow: {$a}. Nothing was changed.';
 $string['aiparentlimit'] = 'The parent organization allows at most {$a} requests per hour.';
 $string['aiparentlimits'] = 'Parent organization limits: actions {$a->actions}; per user {$a->user} and for the organization {$a->company} requests per hour. This organization may only narrow them.';
+$string['aiparentmismatch'] = 'Peer Mind and IOMAD report different parent organizations for organization {$a->company} (Peer Mind: {$a->peermind}; IOMAD: {$a->iomad}).';
 $string['aiparentunavailable'] = 'The parent organization\'s AI limits could not be checked with Peer Mind, so AI settings cannot be widened or saved now.';
+$string['aisyncfailed'] = 'Changes saved, but AI tools could not be synchronised, so they are switched off in the affected organizations\' courses until the next successful synchronisation: {$a}';
+$string['aisynctaskfailed'] = 'AI tools could not be synchronised for organizations {$a}; they stay switched off in those organizations\' courses.';
 $string['breakglassalreadyopen'] = 'This administrator already has an open break-glass session. Close it first.';
 $string['breakglassduration'] = 'The session length must be between 1 and {$a} minutes.';
 $string['breakglassmaxminutes'] = 'Maximum break-glass session length (minutes)';
@@ -83,6 +88,7 @@ $string['peermindcredentialrejected'] = 'Peer Mind rejected the plugin credentia
 $string['peermindhttperror'] = 'Peer Mind returned an unexpected HTTP status {$a}.';
 $string['peermindinvalidresponse'] = 'Peer Mind returned a response that does not match the interface contract.';
 $string['peermindnotconfigured'] = 'The Peer Mind API origin or credential is not configured.';
+$string['peermindnotmember'] = 'Peer Mind refused the request because the user is not a current member of the organization (HTTP {$a}).';
 $string['peermindunavailable'] = 'Peer Mind is unavailable (HTTP {$a}).';
 $string['peermindunknownmapping'] = 'Peer Mind does not know this user or organization (HTTP {$a}).';
 $string['peermindunreachable'] = 'Peer Mind could not be reached.';

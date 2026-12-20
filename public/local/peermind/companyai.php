@@ -62,6 +62,18 @@ try {
     $parenterror = $e->getMessage();
 }
 
+// After a change, AI tools in this organization's and its child organizations' courses follow the new settings. Where
+// the settings cannot be determined they are switched off, and the failure is shown.
+$synchronise = static function () use ($companyid, $url): void {
+    try {
+        company_ai::sync_tree($companyid);
+    } catch (moodle_exception $e) {
+        redirect($url, get_string('aisyncfailed', 'local_peermind', $e->getMessage()), null,
+            \core\output\notification::NOTIFY_ERROR);
+    }
+    redirect($url, get_string('changessaved'), null, \core\output\notification::NOTIFY_SUCCESS);
+};
+
 // Instance and action switches.
 $action = optional_param('action', '', PARAM_ALPHA);
 if ($action !== '' && $instance) {
@@ -91,8 +103,7 @@ if ($action !== '' && $instance) {
         $manager->set_action_state('aiprovider_peermind', $actionname, required_param('state', PARAM_BOOL),
             (int) $instance->id);
     }
-    company_ai::sync_courses($companyid);
-    redirect($url, get_string('changessaved'), null, \core\output\notification::NOTIFY_SUCCESS);
+    $synchronise();
 }
 
 // Provider instance form (core form, Peer Mind provider only).
@@ -111,20 +122,32 @@ if ($data = $mform->get_data()) {
     unset($config['aiprovider'], $config['name'], $config['id'], $config['returnurl'], $config['updateandreturn'],
         $config['createandreturn'], $config['buttonar']);
     $config['companyid'] = $companyid;
-    if ($instance) {
-        $instance->name = $data->name;
-        $manager->update_provider_instance(provider: $instance, config: $config);
-    } else {
-        $manager->create_provider_instance(classname: company_ai::PROVIDER_CLASS, name: $data->name, enabled: false,
-            config: $config);
+    // Two managers saving at once must not create a second instance for the organization.
+    $lock = \core\lock\lock_config::get_lock_factory('local_peermind')->get_lock('companyai' . $companyid, 10);
+    if (!$lock) {
+        throw new moodle_exception('locktimeout');
     }
-    company_ai::sync_courses($companyid);
-    redirect($url, get_string('changessaved'), null, \core\output\notification::NOTIFY_SUCCESS);
+    try {
+        $instance = company_ai::get_instance($companyid);
+        if ($instance) {
+            $instance->name = $data->name;
+            $manager->update_provider_instance(provider: $instance, config: $config);
+        } else {
+            $manager->create_provider_instance(classname: company_ai::PROVIDER_CLASS, name: $data->name, enabled: false,
+                config: $config);
+        }
+    } finally {
+        $lock->release();
+    }
+    $synchronise();
 }
 
 echo $OUTPUT->header();
 echo $OUTPUT->heading($title);
 echo html_writer::tag('p', get_string('companyai_intro', 'local_peermind'));
+foreach (company_ai::foreign_instances() as $foreign) {
+    echo $OUTPUT->notification(get_string('aiforeignprovider', 'local_peermind', format_string($foreign->name)), 'error');
+}
 if ($parentlimits === null) {
     echo $OUTPUT->notification(get_string('aiparentunavailable', 'local_peermind') . ' ' . s($parenterror), 'error');
 } else if ($parentlimits !== false) {

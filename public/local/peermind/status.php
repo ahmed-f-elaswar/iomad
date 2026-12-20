@@ -38,6 +38,10 @@ $pending = \local_peermind\audit::pending();
 echo $OUTPUT->notification(get_string('status_auditpending', 'local_peermind') . ': ' . $pending,
     $pending ? 'warning' : 'info');
 
+foreach (\local_peermind\ai\company_ai::provider_problems() as $problem) {
+    echo $OUTPUT->notification($problem, 'error');
+}
+
 echo $OUTPUT->heading(get_string('status_failures', 'local_peermind'), 3);
 $failures = $DB->get_records('local_peermind_sync', null, 'timemodified DESC', '*', 0, 200);
 $table = new html_table();

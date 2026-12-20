@@ -17,7 +17,7 @@
 namespace local_peermind\task;
 
 /**
- * Keep course AI switches in line with each organization's AI settings.
+ * Keep course AI switches and activity AI actions in line with each organization's AI settings.
  *
  * @package    local_peermind
  * @copyright  2026 Peer Mind maintainers
@@ -32,11 +32,23 @@ class sync_company_ai extends \core\task\scheduled_task {
     #[\Override]
     public function execute() {
         global $DB;
+        $failed = [];
         foreach ($DB->get_fieldset_select('local_iomad_companies', 'id', '1 = 1') as $companyid) {
-            $changed = \local_peermind\ai\company_ai::sync_courses((int) $companyid);
-            if ($changed) {
-                mtrace("Company {$companyid}: {$changed} course AI switch(es) updated.");
+            try {
+                $changed = \local_peermind\ai\company_ai::sync_courses((int) $companyid);
+            } catch (\moodle_exception $e) {
+                mtrace("Company {$companyid}: AI tools switched off; its AI settings could not be determined: "
+                    . $e->getMessage());
+                $failed[] = $companyid;
+                continue;
             }
+            if ($changed) {
+                mtrace("Company {$companyid}: {$changed} course AI switch(es) and activity setting(s) updated.");
+            }
+        }
+        if ($failed) {
+            // Failing the task makes the failure visible and retries it.
+            throw new \moodle_exception('aisynctaskfailed', 'local_peermind', '', implode(', ', $failed));
         }
     }
 }

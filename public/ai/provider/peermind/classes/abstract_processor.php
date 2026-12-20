@@ -16,7 +16,9 @@
 
 namespace aiprovider_peermind;
 
+use core_ai\aiactions\responses\response_base;
 use core_ai\process_base;
+use local_peermind\ai\company_ai;
 use local_peermind\peermind_client;
 use local_peermind\peermind_exception;
 
@@ -30,6 +32,38 @@ use local_peermind\peermind_exception;
 abstract class abstract_processor extends process_base {
     /** @var string Model label recorded by core; the actual model is chosen by the organization's Nextcloud. */
     public const MODEL = 'peermind-nextcloud';
+
+    /**
+     * Process the action only in the instance of the company that owns it.
+     *
+     * Core tries every enabled instance in order until one succeeds and returns the last attempt's result. An instance of
+     * another company therefore returns the owning instance's failure once that has run, and its own refusal before; its
+     * attempt is recorded with company_ai::NOT_OWNER_MODEL so that usage reports exclude it.
+     *
+     * @return response_base
+     * @throws \moodle_exception While an instance of another AI provider is enabled. Throwing ends core's loop, so no
+     *     later instance receives the request.
+     */
+    #[\Override]
+    public function process(): response_base {
+        $request = provider::request($this->action);
+        if ($request->foreign) {
+            throw new \moodle_exception('error:foreignprovider', 'aiprovider_peermind', '', implode(', ', $request->foreign));
+        }
+        if ($request->companyid !== null && $request->companyid === $this->provider->get_companyid()) {
+            return $request->outcome = parent::process();
+        }
+        $owner = $request->outcome;
+        $details = $owner && !$owner->get_success() ? [
+            'errorcode' => $owner->get_errorcode(),
+            'error' => $owner->get_error(),
+            'errormessage' => $owner->get_errormessage(),
+        ] : $this->provider->is_request_allowed($this->action);
+        $response = $this->get_response(success: false, errorcode: $details['errorcode'], error: $details['error'],
+            errormessage: $details['errormessage']);
+        $response->set_response_data(['model' => company_ai::NOT_OWNER_MODEL]);
+        return $response;
+    }
 
     #[\Override]
     protected function query_ai_api(): array {

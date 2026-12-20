@@ -22,9 +22,10 @@ use local_peermind\peermind_client;
 /**
  * "A child organization may only narrow its parent" for organization AI (contract section 4a).
  *
- * Sub-organizations are separate top-level IOMAD companies; Peer Mind supplies only the parent relationship
- * (`GET /api/iomad/companies/{id}/ai-limits`). The parent's limits are read from the parent company's own Peer Mind
- * provider instance here, and narrowed again by its own parent. Any failure is explicit; nothing is assumed.
+ * Sub-organizations map to IOMAD child companies. Peer Mind supplies the parent relationship
+ * (`GET /api/iomad/companies/{id}/ai-limits`), which must match IOMAD's own `parentid`. The parent's limits are read
+ * from the parent company's own Peer Mind provider instance here, and narrowed again by its own parent. Any failure or
+ * disagreement is explicit; nothing is assumed.
  *
  * Limits are arrays `['actions' => string[], 'userratelimit' => ?int, 'companyratelimit' => ?int]`; a null rate
  * limit means "no limit", an empty action list means "nothing allowed".
@@ -42,6 +43,7 @@ final class narrowing {
      *
      * @param int $companyid
      * @return array|null
+     * @throws \moodle_exception When the company has more than one provider instance.
      */
     public static function own_limits(int $companyid): ?array {
         $instance = company_ai::get_instance($companyid);
@@ -79,20 +81,29 @@ final class narrowing {
      * @param peermind_client|null $client
      * @param int[] $seen Companies already visited.
      * @return array|false
-     * @throws \local_peermind\peermind_exception When Peer Mind cannot answer.
+     * @throws \moodle_exception When Peer Mind cannot answer, the hierarchy is inconsistent, or a parent's own settings
+     *     are ambiguous.
      */
     public static function parent_limits(int $companyid, ?peermind_client $client = null, array $seen = []): array|false {
         $client = $client ?? new peermind_client();
         $seen[] = $companyid;
         $parentid = $client->get_ai_limits($companyid)['parentIomadCompanyId'];
-        if ($parentid === null) {
-            return false;
-        }
-        if (in_array($parentid, $seen, true) || count($seen) >= self::MAX_DEPTH) {
+        if ($parentid !== null && (in_array($parentid, $seen, true) || count($seen) >= self::MAX_DEPTH)) {
             throw new \moodle_exception('aiparentcycle', 'local_peermind');
         }
-        if (!company::exists($parentid)) {
+        if ($parentid !== null && !company::exists($parentid)) {
             throw new \moodle_exception('unknowncompany', 'local_peermind', '', $parentid);
+        }
+        $iomadparentid = company::parent_of($companyid);
+        if (($parentid ?? 0) !== $iomadparentid) {
+            throw new \moodle_exception('aiparentmismatch', 'local_peermind', '', (object) [
+                'company' => $companyid,
+                'peermind' => $parentid ?? get_string('none'),
+                'iomad' => $iomadparentid ?: get_string('none'),
+            ]);
+        }
+        if ($parentid === null) {
+            return false;
         }
         $own = self::own_limits($parentid) ?? ['actions' => [], 'userratelimit' => null, 'companyratelimit' => null];
         $grandparent = self::parent_limits($parentid, $client, $seen);

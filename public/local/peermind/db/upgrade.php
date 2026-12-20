@@ -61,5 +61,16 @@ function xmldb_local_peermind_upgrade($oldversion) {
         }
         upgrade_plugin_savepoint(true, 2026121301, 'local', 'peermind');
     }
+
+    if ($oldversion < 2026122000) {
+        // Each action the plugin switched off, with the value it replaced, so that only those values are restored.
+        // Existing rows keep null and are interpreted from their original value (company_ai::update_module()).
+        $table = new xmldb_table('local_peermind_aimodule');
+        $field = new xmldb_field('forcedactions', XMLDB_TYPE_TEXT, null, null, null, null, null, 'previousvalue');
+        if (!$dbman->field_exists($table, $field)) {
+            $dbman->add_field($table, $field);
+        }
+        upgrade_plugin_savepoint(true, 2026122000, 'local', 'peermind');
+    }
     return true;
 }

@@ -141,12 +141,18 @@ class peermind_client {
             'action' => $action,
             'prompt' => $prompt,
             'contextId' => $contextid,
-        ]));
+        ], 200, self::AI_REFUSALS));
         if (($body['status'] ?? null) !== 'completed') {
             throw new peermind_exception('peermindinvalidresponse', 200, 'ai task status');
         }
         return $body;
     }
+
+    /** @var string[] Error codes of the AI task endpoint's 403 refusals (contract section 4), by response `code`. */
+    private const AI_REFUSALS = [
+        'organization_membership_required' => 'peermindnotmember',
+        'iomad_plugin_credential_revoked' => 'peermindcredentialrejected',
+    ];
 
     /** @var string[] Audit event types defined by contract section 4a. */
     public const AUDIT_TYPES = ['break_glass_opened', 'break_glass_closed', 'site_admin_refused', 'guard_disabled',
@@ -265,9 +271,12 @@ class peermind_client {
      * @param string $path
      * @param array|null $json
      * @param int $expected The only status that counts as success.
+     * @param string[] $refusals Error codes for 403 responses by their body's `code`. When given, a 403 with another
+     *     code is an unexpected status rather than a credential rejection.
      * @return ResponseInterface
      */
-    private function send(string $method, string $path, ?array $json = null, int $expected = 200): ResponseInterface {
+    private function send(string $method, string $path, ?array $json = null, int $expected = 200,
+            array $refusals = []): ResponseInterface {
         if (!self::is_configured()) {
             throw new peermind_exception('peermindnotconfigured');
         }
@@ -292,6 +301,11 @@ class peermind_client {
         if ($status === $expected) {
             return $response;
         }
+        if ($status === 403 && $refusals) {
+            $code = self::error_code($response);
+            throw new peermind_exception($code !== null && isset($refusals[$code]) ? $refusals[$code] : 'peermindhttperror',
+                $status);
+        }
         $errorcode = match (true) {
             $status === 401, $status === 403 => 'peermindcredentialrejected',
             $status === 404 => 'peermindunknownmapping',
@@ -300,6 +314,17 @@ class peermind_client {
             default => 'peermindhttperror',
         };
         throw new peermind_exception($errorcode, $status);
+    }
+
+    /**
+     * The `code` of an error response body, if it has one.
+     *
+     * @param ResponseInterface $response
+     * @return string|null
+     */
+    private static function error_code(ResponseInterface $response): ?string {
+        $body = json_decode((string) $response->getBody(), true, 32);
+        return is_array($body) && is_string($body['code'] ?? null) ? $body['code'] : null;
     }
 
     /**

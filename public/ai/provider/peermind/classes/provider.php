@@ -16,6 +16,8 @@
 
 namespace aiprovider_peermind;
 
+use core_ai\aiactions\base;
+use local_peermind\ai\company_ai;
 use local_peermind\ai\narrowing;
 use local_peermind\company;
 use local_peermind\peermind_client;
@@ -23,9 +25,10 @@ use local_peermind\peermind_client;
 /**
  * Per-organization AI provider instance: runs AI tasks through Peer Mind and the organization's Nextcloud account.
  *
- * Each instance belongs to one company (config `companyid`, set by the local_peermind organization AI page) and refuses
- * requests from any other company, so core's provider loop reaches the requesting organization's own instance.
- * Sub-organizations (separate top-level companies) are limited by their parent organization's settings, using the parent
+ * Each instance belongs to one company (config `companyid`, set by the local_peermind organization AI page) and runs
+ * only that company's requests. Core tries every enabled instance in order until one succeeds, so the instances of
+ * other companies refuse, or return the owning instance's outcome once it has run (see abstract_processor::process()).
+ * Sub-organizations are IOMAD child companies, limited by their parent organization's settings using the parent
  * relationship from Peer Mind. Images (contract section 4b) are stored as the requester's draft file.
  *
  * @package    aiprovider_peermind
@@ -33,6 +36,9 @@ use local_peermind\peermind_client;
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
 class provider extends \core_ai\provider {
+    /** @var \WeakMap|null Per action being processed: its company, enabled foreign providers and the owner's outcome. */
+    private static ?\WeakMap $requests = null;
+
     #[\Override]
     public static function get_action_list(): array {
         return [
@@ -57,15 +63,40 @@ class provider extends \core_ai\provider {
         return $this->get_companyid() > 0 && peermind_client::is_configured();
     }
 
+    /**
+     * What every instance needs to know about a request, determined once for its action object.
+     *
+     * @param base $action
+     * @return \stdClass `companyid` (?int, the company owning the request), `foreign` (names of enabled instances of
+     *     other providers) and `outcome` (the owning instance's response, once it has run).
+     */
+    public static function request(base $action): \stdClass {
+        self::$requests ??= new \WeakMap();
+        if (!isset(self::$requests[$action])) {
+            self::$requests[$action] = (object) [
+                'companyid' => company::for_context((int) $action->get_configuration('contextid'),
+                    (int) $action->get_configuration('userid')),
+                'foreign' => array_map(fn(\core_ai\provider $instance): string => format_string($instance->name),
+                    company_ai::foreign_instances()),
+                'outcome' => null,
+            ];
+        }
+        return self::$requests[$action];
+    }
+
     #[\Override]
-    public function is_request_allowed(\core_ai\aiactions\base $action): array|bool {
-        $companyid = company::for_context((int) $action->get_configuration('contextid'),
-            (int) $action->get_configuration('userid'));
+    public function is_request_allowed(base $action): array|bool {
+        $companyid = self::request($action)->companyid;
         if ($companyid === null) {
-            return self::refusal(get_string('error:nocompany', 'aiprovider_peermind'));
+            return self::refusal(403, get_string('error:nocompany', 'aiprovider_peermind'));
         }
         if ($companyid !== $this->get_companyid()) {
-            return self::refusal(get_string('error:othercompany', 'aiprovider_peermind'));
+            // The owning company's instance decides; this refusal stands only when no instance of it runs the action.
+            return self::refusal(403, get_string(company_ai::serves($companyid, $action::class) ? 'error:othercompany'
+                : 'error:companyaioff', 'aiprovider_peermind'));
+        }
+        if (count(company_ai::get_instances($companyid)) > 1) {
+            return self::refusal(409, get_string('error:duplicateinstances', 'aiprovider_peermind'));
         }
 
         // A sub-organization may only narrow its parent organization's settings.
@@ -79,7 +110,7 @@ class provider extends \core_ai\provider {
         }
         if ($parent !== false) {
             if (!in_array($action::get_basename(), $parent['actions'], true)) {
-                return self::refusal(get_string('error:parentdisallows', 'aiprovider_peermind'));
+                return self::refusal(403, get_string('error:parentdisallows', 'aiprovider_peermind'));
             }
             $effective = narrowing::intersect(
                 ['actions' => [], 'userratelimit' => $userlimit, 'companyratelimit' => $companylimit], $parent);
@@ -106,10 +137,11 @@ class provider extends \core_ai\provider {
     /**
      * Error details for a refused request.
      *
+     * @param int $errorcode
      * @param string $message
      * @return array
      */
-    private static function refusal(string $message): array {
-        return (new \core_ai\error\base(403, $message, 'internal'))->get_error_details();
+    private static function refusal(int $errorcode, string $message): array {
+        return (new \core_ai\error\base($errorcode, $message, 'internal'))->get_error_details();
     }
 }

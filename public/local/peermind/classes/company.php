@@ -112,7 +112,61 @@ final class company {
     }
 
     /**
-     * The company an AI request belongs to: the company of its course, or the requesting user's only company.
+     * The parent of a company in IOMAD's own company hierarchy.
+     *
+     * @param int $companyid
+     * @return int Parent company id, or 0 for a top-level or unknown company.
+     */
+    public static function parent_of(int $companyid): int {
+        global $DB;
+        return (int) $DB->get_field('local_iomad_companies', 'parentid', ['id' => $companyid]);
+    }
+
+    /**
+     * A company and all of its IOMAD child companies, parents first.
+     *
+     * @param int $companyid
+     * @return int[]
+     */
+    public static function with_descendants(int $companyid): array {
+        global $DB;
+        $companies = [$companyid];
+        for ($i = 0; $i < count($companies); $i++) {
+            foreach ($DB->get_fieldset_select('local_iomad_companies', 'id', 'parentid = ?', [$companies[$i]]) as $child) {
+                if (!in_array((int) $child, $companies, true)) {
+                    $companies[] = (int) $child;
+                }
+            }
+        }
+        return $companies;
+    }
+
+    /**
+     * The company owning a course category: the nearest company whose course category is the category or a parent of it.
+     *
+     * @param int $categoryid
+     * @return int|null Null when no company, or more than one, owns it.
+     */
+    public static function for_category(int $categoryid): ?int {
+        global $DB;
+        $path = $DB->get_field('course_categories', 'path', ['id' => $categoryid]);
+        if ($path === false) {
+            return null;
+        }
+        foreach (array_reverse(array_filter(explode('/', $path))) as $id) {
+            $companyids = $DB->get_fieldset_select('local_iomad_companies', 'id', 'coursecategoryid = ?', [(int) $id]);
+            if ($companyids) {
+                return count($companyids) === 1 ? (int) reset($companyids) : null;
+            }
+        }
+        return null;
+    }
+
+    /**
+     * The company an AI request belongs to.
+     *
+     * In a course, the course's company; elsewhere in a course category, the company owning the category; in a company
+     * context, that company; otherwise (user and system contexts) the requesting user's only company.
      *
      * @param int $contextid
      * @param int $userid
@@ -129,6 +183,14 @@ final class company {
                 return self::for_course((int) $coursecontext->instanceid);
             } catch (moodle_exception $e) {
                 return null;
+            }
+        }
+        foreach ($context->get_parent_contexts(true) as $parent) {
+            if ($parent->contextlevel == CONTEXT_COURSECAT) {
+                return self::for_category((int) $parent->instanceid);
+            }
+            if ($parent instanceof \local_iomad\custom_context\context_company) {
+                return self::exists((int) $parent->instanceid) ? (int) $parent->instanceid : null;
             }
         }
         $companies = self::for_user($userid);

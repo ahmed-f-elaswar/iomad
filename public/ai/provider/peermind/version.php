@@ -25,10 +25,10 @@
 defined('MOODLE_INTERNAL') || die();
 
 $plugin->component = 'aiprovider_peermind';
-$plugin->version = 2026121301;
+$plugin->version = 2026122000;
 $plugin->requires = 2026041000;
 $plugin->maturity = MATURITY_ALPHA;
-$plugin->release = '0.1.0';
+$plugin->release = '0.2.0';
 $plugin->dependencies = [
-    'local_peermind' => 2026121301,
+    'local_peermind' => 2026122000,
 ];
