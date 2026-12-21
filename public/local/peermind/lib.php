@@ -36,7 +36,9 @@ function local_peermind_after_require_login($courseorid, $autologinguest, $cm, $
 }
 
 /**
- * Add Nextcloud profile links to the IOMAD profile page.
+ * Add Nextcloud profile links to the IOMAD profile page, or a note when the user has no verified Nextcloud identity.
+ *
+ * Nothing is added while no Nextcloud origin is configured.
  *
  * @param \core_user\output\myprofile\tree $tree
  * @param stdClass $user
@@ -44,12 +46,18 @@ function local_peermind_after_require_login($courseorid, $autologinguest, $cm, $
  * @param stdClass|null $course
  */
 function local_peermind_myprofile_navigation(\core_user\output\myprofile\tree $tree, $user, $iscurrentuser, $course) {
-    $links = \local_peermind\profile::links((int) $user->id, (bool) $iscurrentuser);
-    if (!$links) {
+    if (\local_peermind\profile::nextcloud_origin() === '') {
         return;
     }
     $tree->add_category(new \core_user\output\myprofile\category('peermind',
-        get_string('profilecategory', 'local_peermind'), 'contact'));
+        get_string('profilecategory', 'local_peermind'), 'contact', 'local-peermind-nextcloud'));
+    $links = \local_peermind\profile::links((int) $user->id, (bool) $iscurrentuser);
+    if (!$links) {
+        $tree->add_node(new \core_user\output\myprofile\node('peermind', 'nextcloudprofileunavailable',
+            get_string('nextcloudprofile', 'local_peermind'), null, null,
+            get_string('nextcloudprofileunavailable', 'local_peermind')));
+        return;
+    }
     foreach ($links as $key => $url) {
         $tree->add_node(new \core_user\output\myprofile\node('peermind', $key, get_string($key, 'local_peermind'),
             null, $url));

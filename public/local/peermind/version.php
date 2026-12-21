@@ -25,10 +25,10 @@
 defined('MOODLE_INTERNAL') || die();
 
 $plugin->component = 'local_peermind';
-$plugin->version = 2026122104;
+$plugin->version = 2026122105;
 $plugin->requires = 2026041000;
 $plugin->maturity = MATURITY_ALPHA;
-$plugin->release = '0.4.4';
+$plugin->release = '0.4.5';
 $plugin->dependencies = [
     'local_iomad' => ANY_VERSION,
     'block_iomad_company_admin' => ANY_VERSION,

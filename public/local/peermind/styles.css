@@ -1,0 +1,27 @@
+/* Nextcloud links on the profile page: body text colour with an underline for enhanced contrast (WCAG 1.4.6),
+   a target of at least 44 x 44 CSS pixels (2.5.5) and a solid focus outline (2.4.13). */
+.local-peermind-nextcloud a[href] {
+    display: inline-flex;
+    align-items: center;
+    min-width: 44px;
+    min-height: 44px;
+    color: inherit;
+    text-decoration: underline;
+    text-underline-offset: 0.2em;
+}
+
+.local-peermind-nextcloud a[href]:visited,
+.local-peermind-nextcloud a[href]:hover,
+.local-peermind-nextcloud a[href]:focus,
+.local-peermind-nextcloud a[href]:active {
+    color: inherit;
+}
+
+.local-peermind-nextcloud a[href]:hover {
+    text-decoration-thickness: 0.15em;
+}
+
+.local-peermind-nextcloud a[href]:focus-visible {
+    outline: 3px solid currentColor;
+    outline-offset: 2px;
+}
