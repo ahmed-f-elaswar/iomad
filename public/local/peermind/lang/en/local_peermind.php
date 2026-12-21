@@ -71,6 +71,7 @@ $string['grantextensionrequired'] = 'The account running the recalculation does 
 $string['guardenabled'] = 'Organization guard';
 $string['guardenabled_desc'] = 'Refuse site administrators inside organizations unless a break-glass session is open. Changing this is logged.';
 $string['imagetypeunsupported'] = 'This server cannot process WebP images (PHP GD without WebP support).';
+$string['messaginguserunavailable'] = 'This messaging action is not available for this user.';
 $string['nextcloudavatarfailed'] = 'The Nextcloud avatar could not be read (status {$a}).';
 $string['nextcloudorigin'] = 'Nextcloud origin';
 $string['nextcloudorigin_desc'] = 'Public Nextcloud address used for profile links and avatar copies, for example https://cloud.example.org.';

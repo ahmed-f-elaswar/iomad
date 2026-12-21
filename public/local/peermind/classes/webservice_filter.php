@@ -17,11 +17,12 @@
 namespace local_peermind;
 
 /**
- * Company filtering for web services that return other companies' courses (ISO-03).
+ * Company filtering for web services that IOMAD does not filter by company: other companies' courses (ISO-03) and,
+ * through {@see messaging_filter}, messaging (ISO-02).
  *
- * Runs the real function and removes courses owned by companies the caller does not belong to. Courses owned by no
- * company (IOMAD shared courses) are kept. Callers in no company (such as the Peer Mind service account) and site
- * administrators are not filtered.
+ * For the course list, runs the real function and removes courses owned by companies the caller does not belong to.
+ * Courses owned by no company (IOMAD shared courses) are kept. Callers in no company (such as the Peer Mind service
+ * account) and site administrators are not filtered.
  *
  * @package    local_peermind
  * @copyright  2026 Peer Mind maintainers
@@ -40,6 +41,9 @@ final class webservice_filter {
      */
     public static function execute(\stdClass $info, array $params): mixed {
         global $USER;
+        if (in_array($info->name, messaging_filter::FUNCTIONS, true)) {
+            return messaging_filter::execute($info, $params);
+        }
         if (!in_array($info->name, self::FILTERED_FUNCTIONS, true) || empty($USER->id) || is_siteadmin()) {
             return false;
         }

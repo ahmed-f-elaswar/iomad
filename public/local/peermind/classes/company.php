@@ -89,6 +89,28 @@ final class company {
     }
 
     /**
+     * The users among $userids who are members of at least one of $companyids.
+     *
+     * @param int[] $userids
+     * @param int[] $companyids
+     * @return int[]
+     */
+    public static function members_among(array $userids, array $companyids): array {
+        global $DB;
+        if (!$userids || !$companyids) {
+            return [];
+        }
+        [$companysql, $companyparams] = $DB->get_in_or_equal($companyids, SQL_PARAMS_NAMED, 'company');
+        $members = [];
+        foreach (array_chunk(array_values(array_unique($userids)), 1000) as $chunk) {
+            [$usersql, $userparams] = $DB->get_in_or_equal($chunk, SQL_PARAMS_NAMED, 'user');
+            $members = array_merge($members, $DB->get_fieldset_select('local_iomad_company_users', 'DISTINCT userid',
+                "userid {$usersql} AND companyid {$companysql}", $userparams + $companyparams));
+        }
+        return array_map('intval', $members);
+    }
+
+    /**
      * Whether a user is a current member of a company: assigned and not suspended in it.
      *
      * @param int $userid
