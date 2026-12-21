@@ -75,6 +75,7 @@ $string['nextcloudavatarfailed'] = 'The Nextcloud avatar could not be read (stat
 $string['nextcloudorigin'] = 'Nextcloud origin';
 $string['nextcloudorigin_desc'] = 'Public Nextcloud address used for profile links and avatar copies, for example https://cloud.example.org.';
 $string['nextcloudprofile'] = 'Nextcloud profile';
+$string['nextcloudprofileunavailable'] = 'No verified Nextcloud identity is linked to this account.';
 $string['nextcloudunreachable'] = 'Nextcloud could not be reached.';
 $string['nocompany'] = 'Select an organization first.';
 $string['overridereason'] = 'Peer Mind approved accommodation (managed automatically).';

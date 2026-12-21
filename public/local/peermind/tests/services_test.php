@@ -30,6 +30,7 @@ use local_peermind\external\recalculate_user_overrides;
  * @covers     \local_peermind\external\get_status
  * @covers     \local_peermind\external\recalculate_user_overrides
  * @covers     \local_peermind\profile
+ * @covers     ::local_peermind_myprofile_navigation
  * @covers     \local_peermind\ai\company_ai
  */
 final class services_test extends \advanced_testcase {
@@ -297,6 +298,50 @@ final class services_test extends \advanced_testcase {
         set_config('nextcloudorigin', ' https://cloud.example/ ', 'local_peermind');
         $this->assertSame('https://cloud.example/index.php/u/alice',
             profile::links((int) $user->id, false)['nextcloudprofile']->out(false));
+    }
+
+    public function test_profile_page_shows_the_links_or_an_explicit_note_without_a_verified_identity(): void {
+        global $CFG, $PAGE;
+        require_once($CFG->dirroot . '/local/peermind/lib.php');
+        $this->resetAfterTest();
+        $this->configure_peermind();
+        $verified = $this->oidc_user('ada.lovelace', ['email' => 'ada.verified@example.org']);
+        $manual = $this->getDataGenerator()->create_user(['firstname' => 'Ada', 'lastname' => 'Lovelace',
+            'email' => 'ada.manual@example.org']);
+        $ambiguous = $this->oidc_user('first.subject');
+        $this->add_subject_token($ambiguous, 'second.subject');
+        $renderer = $PAGE->get_renderer('core_user', 'myprofile');
+        $section = function (\stdClass $user, bool $own) use ($renderer): string {
+            $tree = new \core_user\output\myprofile\tree();
+            $tree->add_category(new \core_user\output\myprofile\category('contact', 'Contact'));
+            local_peermind_myprofile_navigation($tree, $user, $own, null);
+            $tree->sort_categories();
+            $categories = $tree->categories;
+            return isset($categories['peermind']) ? $renderer->render($categories['peermind']) : '';
+        };
+        $note = get_string('nextcloudprofileunavailable', 'local_peermind');
+
+        $html = $section($verified, true);
+        $this->assertStringContainsString('local-peermind-nextcloud', $html);
+        $this->assertSame(2, substr_count($html, '<a '));
+        $this->assertStringContainsString('href="https://cloud.example/index.php/u/ada.lovelace"', $html);
+        $this->assertStringContainsString('href="https://cloud.example/index.php/settings/user"', $html);
+        $this->assertStringNotContainsString($note, $html);
+        $this->assertSame(1, substr_count($section($verified, false), '<a '));
+
+        foreach ([[$manual, true], [$manual, false], [$ambiguous, false]] as [$user, $own]) {
+            $html = $section($user, $own);
+            $this->assertStringContainsString('local-peermind-nextcloud', $html);
+            $this->assertStringContainsString("<dd>{$note}</dd>", $html);
+            $this->assertStringNotContainsString('<a ', $html, 'No link without one verified identity');
+            $this->assertStringNotContainsString('example.org', $html, 'No email address');
+            $this->assertStringNotContainsString('subject', $html, 'No stored subject');
+        }
+
+        // Without a configured origin the plugin adds nothing, not even the note.
+        set_config('nextcloudorigin', '', 'local_peermind');
+        $this->assertSame('', $section($verified, true));
+        $this->assertSame('', $section($manual, true));
     }
 
     public function test_profile_origin_setting_refuses_unsafe_values(): void {
