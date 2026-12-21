@@ -61,7 +61,7 @@ $companyid = iomad::get_my_companyid(context_system::instance(), false);
 // Is this from the company advanced settings page?
 if ($companyonly && !empty($companyid)) {
     $companycontext = context_company::instance($companyid);
-    //iomad::require_capability('block/iomad_company_admin:configiomadoidc', $companycontext);
+    iomad::require_capability('block/iomad_company_admin:configiomadoidc', $companycontext);
     $PAGE->set_pagelayout('base');
     $returnurl = new moodle_url('/blocks/iomad_company_admin/company_advanced_settings.php');
 } else {

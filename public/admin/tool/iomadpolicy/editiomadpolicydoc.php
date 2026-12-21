@@ -48,7 +48,8 @@ if ($companyonly && !empty($companyid)) {
     $PAGE->set_heading(get_string('pluginname', 'tool_iomadpolicy'));
     $PAGE->set_title(get_string('pluginname', 'tool_iomadpolicy'));
 
-    //iomad::require_capability('block/iomad_company_admin:configiomadoidc', $companycontext);
+    require_login();
+    iomad::require_capability('block/iomad_company_admin:configiomadoidc', $companycontext);
     $PAGE->set_pagelayout('base');
     $returnurl = new moodle_url('/blocks/iomad_company_admin/company_advanced_settings.php');
 } else {
@@ -61,6 +62,10 @@ $output = $PAGE->get_renderer('tool_iomadpolicy');
 $PAGE->navbar->add(get_string('editingiomadpolicydocument', 'tool_iomadpolicy'));
 
 if ($makecurrent) {
+    if ($companyonly && (int) $DB->get_field('tool_iomadpolicy_versions', 'companyid', ['id' => $makecurrent], MUST_EXIST)
+            !== (int) $companyid) {
+        throw new moodle_exception('nopermissions', 'error', '', 'manage another company policy');
+    }
     $version = api::get_iomadpolicy_version($makecurrent);
 
     if ($confirm) {
