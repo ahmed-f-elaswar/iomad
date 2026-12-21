@@ -30,6 +30,7 @@ namespace auth_iomadoidc;
 defined('MOODLE_INTERNAL') || die();
 
 global $CFG;
+require_once($CFG->dirroot . '/auth/iomadoidc/lib.php');
 
 /**
  * Tests iomadoidcclient.
@@ -190,5 +191,127 @@ final class iomadoidcclient_test extends \advanced_testcase {
             $this->assertSame('errorauthpkcemissing', $e->errorcode);
         }
         $this->assertNull($httpclient->lastpostfields);
+    }
+
+    /**
+     * Configure a client secret and endpoints and return the authorization code flow using a mock provider.
+     *
+     * @param \auth_iomadoidc\tests\mockhttpclient $httpclient
+     * @return \auth_iomadoidc\loginflow\authcode
+     */
+    private function authcode_flow(\auth_iomadoidc\tests\mockhttpclient $httpclient): \auth_iomadoidc\loginflow\authcode {
+        foreach ([
+            'idptype' => AUTH_IOMADOIDC_IDP_TYPE_OTHER,
+            'clientauthmethod' => AUTH_IOMADOIDC_AUTH_METHOD_SECRET,
+            'clientid' => 'id',
+            'clientsecret' => 'secret',
+            'authendpoint' => 'https://example.com/authorize',
+            'tokenendpoint' => 'https://example.com/token',
+        ] as $name => $value) {
+            set_config($name, $value, 'auth_iomadoidc');
+        }
+        $flow = new \auth_iomadoidc\loginflow\authcode();
+        $flow->set_httpclient($httpclient);
+        return $flow;
+    }
+
+    /**
+     * Store a new authorization request state as the sign-in redirect does.
+     *
+     * @return \stdClass The stored state record, including its PKCE verifier.
+     */
+    private function new_authorization_state(): \stdClass {
+        global $DB;
+        $client = new \auth_iomadoidc\tests\mockiomadoidcclient(new \auth_iomadoidc\tests\mockhttpclient());
+        $client->setcreds('id', 'secret', 'https://example.com/redirect', 'resource', 'openid');
+        $params = $client->getauthrequestparams();
+        return $DB->get_record('auth_iomadoidc_state', ['state' => $params['state']], '*', MUST_EXIST);
+    }
+
+    /**
+     * Deliver a provider callback to the redirect handler and return the error code it stops with.
+     *
+     * @param \auth_iomadoidc\loginflow\authcode $flow
+     * @param string $state
+     * @return string
+     */
+    private function callback_error(\auth_iomadoidc\loginflow\authcode $flow, string $state): string {
+        $_GET = ['state' => $state, 'code' => 'authcode'];
+        try {
+            $flow->handleredirect();
+        } catch (\moodle_exception $e) {
+            return $e->errorcode;
+        } finally {
+            $_GET = [];
+        }
+        $this->fail('The callback must stop with an error in this test.');
+    }
+
+    /**
+     * A callback consumes its state before the token request, so the state cannot be used again.
+     *
+     * @covers \auth_iomadoidc\loginflow\authcode::handleredirect
+     */
+    public function test_callback_state_is_single_use(): void {
+        global $DB;
+        $httpclient = new \auth_iomadoidc\tests\mockhttpclient();
+        $flow = $this->authcode_flow($httpclient);
+        $staterec = $this->new_authorization_state();
+        $httpclient->set_response(json_encode(['error' => 'invalid_grant', 'error_description' => 'Refused by the test.']));
+
+        $this->assertSame('erroriomadoidccall_message', $this->callback_error($flow, $staterec->state));
+        parse_str($httpclient->lastpostfields, $sent);
+        $this->assertSame($staterec->codeverifier, $sent['code_verifier']);
+        $this->assertFalse($DB->record_exists('auth_iomadoidc_state', ['id' => $staterec->id]));
+
+        $httpclient->lastpostfields = null;
+        $this->assertSame('errorauthunknownstate', $this->callback_error($flow, $staterec->state));
+        $this->assertNull($httpclient->lastpostfields);
+    }
+
+    /**
+     * A state stored without a PKCE verifier is refused and consumed without a token request.
+     *
+     * @covers \auth_iomadoidc\loginflow\authcode::handleredirect
+     */
+    public function test_callback_refuses_and_consumes_state_without_verifier(): void {
+        global $DB;
+        $httpclient = new \auth_iomadoidc\tests\mockhttpclient();
+        $flow = $this->authcode_flow($httpclient);
+        $staterec = $this->new_authorization_state();
+        $DB->set_field('auth_iomadoidc_state', 'codeverifier', null, ['id' => $staterec->id]);
+
+        $this->assertSame('errorauthpkcemissing', $this->callback_error($flow, $staterec->state));
+        $this->assertFalse($DB->record_exists('auth_iomadoidc_state', ['id' => $staterec->id]));
+        $this->assertSame('errorauthunknownstate', $this->callback_error($flow, $staterec->state));
+        $this->assertNull($httpclient->lastpostfields);
+    }
+
+    /**
+     * The scheduled cleanup removes states older than five minutes, so their callbacks are refused.
+     *
+     * @covers \auth_iomadoidc\task\cleanup_iomadoidc_state_and_token::execute
+     */
+    public function test_cleanup_expires_states_older_than_five_minutes(): void {
+        global $DB;
+        $httpclient = new \auth_iomadoidc\tests\mockhttpclient();
+        $flow = $this->authcode_flow($httpclient);
+        $expired = $this->new_authorization_state();
+        $current = $this->new_authorization_state();
+        // Clear margins on both sides of the cutoff, which the task computes when it runs.
+        $DB->set_field('auth_iomadoidc_state', 'timecreated', time() - 10 * MINSECS, ['id' => $expired->id]);
+        $DB->set_field('auth_iomadoidc_state', 'timecreated', time() - MINSECS, ['id' => $current->id]);
+
+        (new \auth_iomadoidc\task\cleanup_iomadoidc_state_and_token())->execute();
+
+        $this->assertFalse($DB->record_exists('auth_iomadoidc_state', ['id' => $expired->id]));
+        $this->assertTrue($DB->record_exists('auth_iomadoidc_state', ['id' => $current->id]));
+        $this->assertSame('errorauthunknownstate', $this->callback_error($flow, $expired->state));
+        $this->assertNull($httpclient->lastpostfields);
+
+        $httpclient->set_response(json_encode(['error' => 'invalid_grant', 'error_description' => 'Refused by the test.']));
+        $this->assertSame('erroriomadoidccall_message', $this->callback_error($flow, $current->state));
+        parse_str($httpclient->lastpostfields, $sent);
+        $this->assertSame($current->codeverifier, $sent['code_verifier']);
     }
 }
