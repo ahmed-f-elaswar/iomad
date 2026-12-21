@@ -81,6 +81,25 @@ final class guard_test extends \advanced_testcase {
         }
     }
 
+    /**
+     * The guard's error code for a page request with the given parameters, or null when it allows the request.
+     *
+     * @param string $script
+     * @param array $params Request parameters.
+     * @return string|null
+     */
+    private function refusal(string $script, array $params): ?string {
+        $_GET = $params;
+        try {
+            guard::check(null, null, $script);
+            return null;
+        } catch (\moodle_exception $e) {
+            return $e->errorcode;
+        } finally {
+            $_GET = [];
+        }
+    }
+
     public function test_site_admin_is_refused_in_organizations_without_breakglass(): void {
         $this->setAdminUser();
         $sink = $this->redirectEvents();
@@ -187,6 +206,118 @@ final class guard_test extends \advanced_testcase {
         guard::check(null, null, '/local/report_completion/index.php');
         // Course pages for ordinary users stay under core/IOMAD enrolment checks; the guard leaves them alone.
         guard::check($this->courseb, null, '/course/view.php');
+    }
+
+    /**
+     * Make a user an IOMAD company manager of a company through IOMAD's own assignment.
+     *
+     * @param int $companyid
+     * @param \stdClass $user
+     */
+    private function make_company_manager(int $companyid, \stdClass $user): void {
+        $this->assertTrue((new \local_iomad\company($companyid))->assign_user_to_company((int) $user->id, 0, 1));
+    }
+
+    public function test_company_users_cannot_use_reports_or_certificate_downloads_of_another_company(): void {
+        $this->redirectEmails();
+        $this->setAdminUser();
+        $managera = $this->getDataGenerator()->create_user();
+        $this->make_company_manager($this->companya, $managera);
+        // Also an ordinary member of company B, as a person in two organizations can be.
+        $this->add_company_user($this->companyb, (int) $managera->id);
+        $departmenta = (int) \local_iomad\company::get_company_parentnode($this->companya)->id;
+        $departmentb = (int) \local_iomad\company::get_company_parentnode($this->companyb)->id;
+        $completion = '/local/report_completion/index.php';
+        $certificates = ['action' => 'downloadcerts', 'sesskey' => sesskey()];
+
+        $this->setUser($managera);
+        foreach ([
+            ['companyid' => $this->companyb],
+            ['companyid' => $this->companyb, 'deptid' => $departmentb, 'courseid' => SITEID],
+            ['companyid' => $this->companya, 'deptid' => $departmentb],
+            ['deptid' => $departmentb],
+            ['departmentid' => $departmentb],
+            ['deptid' => $departmenta + $departmentb + 1000],
+            ['companyid' => -$this->companya],
+            ['companyid' => $this->companya + $this->companyb + 1000],
+            $certificates + ['companyid' => $this->companyb],
+            $certificates + ['companyid' => $this->companyb, 'certusers' => $this->userb->id],
+        ] as $params) {
+            $this->assertSame('reportnotallowed', $this->refusal($completion, $params), json_encode($params));
+        }
+        $this->assertSame('reportnotallowed', $this->refusal('/local/report_users/index.php',
+            ['companyid' => $this->companyb]));
+        foreach ([
+            [],
+            ['companyid' => 0],
+            ['companyid' => $this->companya],
+            ['companyid' => $this->companya, 'deptid' => $departmenta, 'courseid' => SITEID],
+            ['departmentid' => $departmenta],
+            $certificates + ['companyid' => $this->companya],
+            // Their own certificates in the company where they are an ordinary member.
+            $certificates + ['companyid' => $this->companyb, 'certusers' => $managera->id],
+        ] as $params) {
+            $this->assertNull($this->refusal($completion, $params), json_encode($params));
+        }
+        $this->assertNull($this->refusal('/local/report_users/index.php', ['companyid' => $this->companya]));
+
+        // An ordinary member holds no report capability in their own company, only the download of their own certificates.
+        $this->setUser($this->usera);
+        $this->assertSame('coursenotinyourcompany', $this->refusal($completion,
+            ['companyid' => $this->companya, 'courseid' => $this->courseb->id]));
+        $this->assertSame('reportnotallowed', $this->refusal($completion, ['companyid' => $this->companya]));
+        $this->assertSame('reportnotallowed', $this->refusal($completion, $certificates + ['companyid' => $this->companya]));
+        $this->assertNull($this->refusal($completion,
+            $certificates + ['companyid' => $this->companya, 'certusers' => $this->usera->id]));
+        $this->assertSame('reportnotallowed', $this->refusal($completion,
+            $certificates + ['companyid' => $this->companyb, 'certusers' => $this->usera->id]));
+        $this->assertNull($this->refusal($completion, $certificates + ['certusers' => $this->usera->id]));
+
+        // A user in no company names no company of their own.
+        $this->setUser($this->getDataGenerator()->create_user());
+        $this->assertSame('reportnotallowed', $this->refusal($completion, ['companyid' => $this->companya]));
+        $this->assertNull($this->refusal($completion, []));
+    }
+
+    public function test_parent_company_managers_keep_reports_of_child_companies_but_not_the_reverse(): void {
+        $this->redirectEmails();
+        $this->setAdminUser();
+        $parentmanager = $this->getDataGenerator()->create_user();
+        $childmanager = $this->getDataGenerator()->create_user();
+        $this->make_company_manager($this->companya, $parentmanager);
+        // A child company created under a company with a manager makes that manager a member (IOMAD's inheritance).
+        $child = (int) $this->getDataGenerator()->get_plugin_generator('local_iomad')
+            ->create_company(['parentid' => $this->companya])->id;
+        $this->make_company_manager($child, $childmanager);
+        $this->assertTrue(company::is_member((int) $parentmanager->id, $child));
+        $this->assertFalse(company::is_member((int) $childmanager->id, $this->companya));
+        $parentdepartment = (int) \local_iomad\company::get_company_parentnode($this->companya)->id;
+        $childdepartment = (int) \local_iomad\company::get_company_parentnode($child)->id;
+        $completion = '/local/report_completion/index.php';
+        $certificates = ['action' => 'downloadcerts', 'sesskey' => sesskey()];
+
+        $this->setUser($parentmanager);
+        foreach ([
+            ['companyid' => $child],
+            ['companyid' => $child, 'deptid' => $childdepartment, 'courseid' => SITEID],
+            ['companyid' => $this->companya, 'deptid' => $childdepartment],
+            ['companyid' => $this->companya, 'deptid' => $parentdepartment],
+            $certificates + ['companyid' => $child],
+        ] as $params) {
+            $this->assertNull($this->refusal($completion, $params), json_encode($params));
+        }
+        $this->assertSame('reportnotallowed', $this->refusal($completion, ['companyid' => $this->companyb]));
+
+        $this->setUser($childmanager);
+        $this->assertNull($this->refusal($completion, ['companyid' => $child, 'deptid' => $childdepartment]));
+        foreach ([
+            ['companyid' => $this->companya],
+            ['companyid' => $this->companya, 'deptid' => $parentdepartment, 'courseid' => SITEID],
+            ['companyid' => $child, 'deptid' => $parentdepartment],
+            $certificates + ['companyid' => $this->companya],
+        ] as $params) {
+            $this->assertSame('reportnotallowed', $this->refusal($completion, $params), json_encode($params));
+        }
     }
 
     public function test_course_web_service_lists_only_own_company_courses(): void {

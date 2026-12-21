@@ -131,6 +131,7 @@ $string['privacy:metadata:sync:timemodified'] = 'When it last failed.';
 $string['privacy:metadata:sync:userid'] = 'The person whose overrides could not be recalculated.';
 $string['profilecategory'] = 'Nextcloud';
 $string['providermissing'] = 'The Peer Mind AI provider plugin is not installed.';
+$string['reportnotallowed'] = 'You cannot use reports for this organization or department.';
 $string['requesttimeout'] = 'Request timeout (seconds)';
 $string['requesttimeout_desc'] = 'Timeout for requests to Peer Mind and Nextcloud.';
 $string['settings_connection'] = 'Connections';

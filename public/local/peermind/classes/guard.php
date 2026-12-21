@@ -26,7 +26,9 @@ use moodle_exception;
  * Site administrators bypass every capability check, so this refuses them inside organizations (company courses,
  * activities, course-context web services, company administration and reports, "log in as" for organization
  * users) unless a break-glass session for that organization is active. It also stops company users opening IOMAD
- * reports for another company's course. It cannot stop an administrator from disabling it; that is logged.
+ * reports for another company's course, and using IOMAD reports and certificate downloads for a company or
+ * department in which they lack the report's capability. It cannot stop an administrator from disabling it; that
+ * is logged.
  *
  * @package    local_peermind
  * @copyright  2026 Peer Mind maintainers
@@ -45,6 +47,18 @@ final class guard {
         '/local/iomad/',
         '/local/peermind/companyai.php',
     ];
+
+    /** @var string[] Report request parameters holding a company id. */
+    private const REPORT_COMPANY_PARAMS = ['companyid'];
+
+    /** @var string[] Report request parameters holding a company department id. */
+    private const REPORT_DEPARTMENT_PARAMS = ['deptid', 'departmentid'];
+
+    /** @var string Capability IOMAD requires to download other users' certificates. */
+    private const DOWNLOAD_CERTIFICATES = 'block/iomad_company_admin:downloadcertificates';
+
+    /** @var string Capability IOMAD requires to download one's own certificates. */
+    private const DOWNLOAD_MY_CERTIFICATES = 'block/iomad_company_admin:downloadmycertificates';
 
     /**
      * Callback entry point.
@@ -125,7 +139,12 @@ final class guard {
     }
 
     /**
-     * Stop company users from opening IOMAD reports for another company's course.
+     * Stop company users from opening IOMAD reports for another company's course, and from using IOMAD reports,
+     * including certificate downloads, for a company or department in which they lack the report's capability.
+     *
+     * IOMAD checks report capabilities in the caller's selected company and then reads the company and department
+     * from these request parameters, so the same capability is required in each company they name. Parent-company
+     * managers keep their child companies, in which IOMAD makes them members and company managers.
      *
      * @param string $script
      */
@@ -135,13 +154,82 @@ final class guard {
             return;
         }
         $courseid = optional_param('courseid', 0, PARAM_INT);
-        if (!$courseid) {
+        if ($courseid) {
+            $companyid = company::for_course_safe($courseid);
+            if ($companyid && !in_array($companyid, company::for_user((int) $USER->id), true)) {
+                throw new moodle_exception('coursenotinyourcompany', 'local_peermind');
+            }
+        }
+        $companies = self::report_companies();
+        if (!$companies) {
             return;
         }
-        $companyid = company::for_course_safe($courseid);
-        if ($companyid && !in_array($companyid, company::for_user((int) $USER->id), true)) {
-            throw new moodle_exception('coursenotinyourcompany', 'local_peermind');
+        $capabilities = self::report_capabilities($script);
+        foreach ($companies as $companyid) {
+            if (!self::may_report_on($companyid, $capabilities)) {
+                throw new moodle_exception('reportnotallowed', 'local_peermind');
+            }
         }
+    }
+
+    /**
+     * Companies named by a report request's company and department parameters, 0 for an unknown department.
+     *
+     * @return int[]
+     */
+    private static function report_companies(): array {
+        global $DB;
+        $companies = [];
+        foreach (self::REPORT_COMPANY_PARAMS as $param) {
+            $companyid = optional_param($param, 0, PARAM_INT);
+            if ($companyid !== 0) {
+                $companies[] = $companyid;
+            }
+        }
+        foreach (self::REPORT_DEPARTMENT_PARAMS as $param) {
+            $departmentid = optional_param($param, 0, PARAM_INT);
+            if ($departmentid !== 0) {
+                $companies[] = (int) $DB->get_field('local_iomad_company_departments', 'companyid', ['id' => $departmentid]);
+            }
+        }
+        return array_values(array_unique($companies));
+    }
+
+    /**
+     * The capabilities, any one of which IOMAD requires in the selected company for this report request.
+     *
+     * @param string $script
+     * @return string[]
+     */
+    private static function report_capabilities(string $script): array {
+        global $USER;
+        // Read as the completion report reads it, so that both see the same action.
+        if (optional_param('action', '', PARAM_CLEAN) === 'downloadcerts') {
+            return optional_param('certusers', 0, PARAM_INT) === (int) $USER->id
+                ? [self::DOWNLOAD_CERTIFICATES, self::DOWNLOAD_MY_CERTIFICATES] : [self::DOWNLOAD_CERTIFICATES];
+        }
+        return preg_match('#^/local/(report_[a-z0-9_]+)/#', $script, $match) ? ["local/{$match[1]}:view"] : [];
+    }
+
+    /**
+     * Whether the current user is a member of a company and holds one of the capabilities in its context.
+     *
+     * @param int $companyid
+     * @param string[] $capabilities
+     * @return bool
+     */
+    private static function may_report_on(int $companyid, array $capabilities): bool {
+        global $USER;
+        if ($companyid <= 0 || !company::is_member((int) $USER->id, $companyid)) {
+            return false;
+        }
+        $context = \local_iomad\custom_context\context_company::instance($companyid);
+        foreach ($capabilities as $capability) {
+            if (get_capability_info($capability) && \local_iomad\iomad::has_capability($capability, $context, $companyid)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /**
