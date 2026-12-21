@@ -57,6 +57,7 @@ class provider implements
         $collection->add_database_table('local_peermind_sync', [
             'userid' => 'privacy:metadata:sync:userid',
             'companyid' => 'privacy:metadata:sync:companyid',
+            'courseid' => 'privacy:metadata:sync:courseid',
             'errorcode' => 'privacy:metadata:sync:errorcode',
             'timemodified' => 'privacy:metadata:sync:timemodified',
         ], 'privacy:metadata:sync');
@@ -134,6 +135,7 @@ class provider implements
             } else if ($context->contextlevel == CONTEXT_SYSTEM) {
                 $sync = array_values(array_map(fn($r) => (object) [
                     'companyid' => $r->companyid,
+                    'courseid' => $r->courseid,
                     'errorcode' => $r->errorcode,
                     'timemodified' => transform::datetime($r->timemodified),
                 ], $DB->get_records('local_peermind_sync', ['userid' => $userid])));

@@ -59,6 +59,26 @@ final class calculator_client_test extends \advanced_testcase {
         $this->assertNull(calculator::assign_extension((object) ['duedate' => 0], $effective));
     }
 
+    public function test_group_access_combines_group_overrides_as_core_does(): void {
+        $quiz = (object) ['id' => 7, 'timelimit' => 600, 'timeclose' => 1_000_000_000];
+        $access = fn(array $overrides): array => array_intersect_key((array) calculator::group_access($quiz,
+            array_map(fn(array $o): \stdClass => (object) $o, $overrides)), ['timelimit' => 0, 'timeclose' => 0]);
+
+        $this->assertSame(['timelimit' => 600, 'timeclose' => 1_000_000_000], $access([]));
+        $this->assertSame(['timelimit' => 1200, 'timeclose' => 1_000_172_800], $access([
+            ['timelimit' => '1200', 'timeclose' => null],
+            ['timelimit' => '900', 'timeclose' => '1000172800'],
+            ['timelimit' => null, 'timeclose' => '1000086400'],
+        ]), 'The most lenient value of each field; unset fields are ignored');
+        $this->assertSame(['timelimit' => 0, 'timeclose' => 0], $access([
+            ['timelimit' => '1200', 'timeclose' => '0'],
+            ['timelimit' => '0', 'timeclose' => '1000172800'],
+        ]), 'No limit or close date wins');
+        $this->assertSame(['timelimit' => 500, 'timeclose' => 1_000_000_000], $access([['timelimit' => '500']]),
+            'A group override may also shorten the quiz');
+        $this->assertSame(600, $quiz->timelimit, 'The quiz record itself is not changed');
+    }
+
     public function test_client_sends_the_contract_request_and_validates_the_response(): void {
         $this->resetAfterTest();
         $this->configure_peermind();
@@ -92,6 +112,7 @@ final class calculator_client_test extends \advanced_testcase {
             'credential' => [new Response(401), 'peermindcredentialrejected'],
             'forbidden' => [new Response(403), 'peermindcredentialrejected'],
             'unavailable' => [new Response(503), 'peermindunavailable'],
+            'accommodation limits need review' => [new Response(409), 'peermindaccommodationcaps'],
             'other status' => [new Response(500), 'peermindhttperror'],
             'not json' => [new Response(200, [], 'oops'), 'peermindinvalidresponse'],
             'wrong user' => [new Response(200, [], json_encode(['iomadUserId' => 6] + $ok)), 'peermindinvalidresponse'],

@@ -19,9 +19,11 @@ namespace local_peermind;
 use local_peermind\accommodation\applier;
 use local_peermind\event\guard_setting_changed;
 use local_peermind\event\siteadmin_signed_in;
+use local_peermind\task\recalculate_course;
 use local_peermind\task\recalculate_module;
 use local_peermind\task\recalculate_user;
 use local_peermind\task\sync_avatar;
+use local_peermind\task\withdraw_departed;
 
 /**
  * Event observers. Work that calls Peer Mind is queued as adhoc tasks so it can fail and retry
@@ -78,6 +80,65 @@ final class observer {
         $companyid = company::for_course_safe((int) $event->courseid);
         if ($companyid && company::is_member((int) $event->relateduserid, $companyid)) {
             recalculate_user::queue((int) $event->relateduserid, $companyid, (int) $event->courseid);
+        }
+    }
+
+    /**
+     * A quiz group override changed, or a group (and with it its quiz overrides) was deleted: the access that derived
+     * values start from changed for the group's members, who are recalculated with the rest of the course.
+     *
+     * @param \core\event\base $event
+     */
+    public static function group_overrides_changed(\core\event\base $event): void {
+        global $DB;
+        $courseid = (int) $event->courseid;
+        if (company::for_course_safe($courseid) && $DB->record_exists('quiz', ['course' => $courseid])) {
+            recalculate_course::queue($courseid);
+        }
+    }
+
+    /**
+     * A user joined or left a group that has quiz group overrides.
+     *
+     * @param \core\event\base $event
+     */
+    public static function group_membership_changed(\core\event\base $event): void {
+        global $DB;
+        $userid = (int) $event->relateduserid;
+        $companyid = company::for_course_safe((int) $event->courseid);
+        if ($companyid && company::is_member($userid, $companyid)
+                && $DB->record_exists('quiz_overrides', ['groupid' => $event->objectid])) {
+            recalculate_user::queue($userid, $companyid, (int) $event->courseid);
+        }
+    }
+
+    /**
+     * A user was unassigned from, suspended in or deleted from a company: withdraw the plugin's overrides of users who
+     * are no longer current members.
+     *
+     * @param \core\event\base $event
+     */
+    public static function company_user_left(\core\event\base $event): void {
+        withdraw_departed::queue();
+    }
+
+    /**
+     * A user was assigned to a company or unsuspended in it: recalculate their courses there.
+     *
+     * @param \core\event\base $event
+     */
+    public static function company_user_arrived(\core\event\base $event): void {
+        // IOMAD names the user in different fields depending on where the change was made.
+        if ($event instanceof \block_iomad_company_admin\event\company_user_assigned) {
+            $userid = (int) ($event->relateduserid ?: $event->userid);
+            $companyid = (int) $event->objectid;
+        } else {
+            $userid = (int) $event->objectid;
+            $companyid = (int) ($event->other['companyid'] ?? 0);
+        }
+        if ($userid && $companyid && company::is_current_member($userid, $companyid)
+                && company::has_enrolled_course($userid, $companyid)) {
+            recalculate_user::queue($userid, $companyid);
         }
     }
 

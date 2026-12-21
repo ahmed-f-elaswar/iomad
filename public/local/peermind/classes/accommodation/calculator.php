@@ -48,9 +48,34 @@ final class calculator {
     }
 
     /**
+     * The quiz as a user sees it before any user override: the time limit and close date of the user's group overrides
+     * replace the quiz's own, combined as quiz_update_effective_access() does (0, no limit, wins; otherwise the most
+     * lenient value). A user override replaces these values field by field, so derived values must start from them.
+     *
+     * @param \stdClass $quiz Quiz record.
+     * @param \stdClass[] $groupoverrides quiz_overrides records of the user's groups in the quiz.
+     * @return \stdClass A copy of the quiz with the user's timelimit and timeclose.
+     */
+    public static function group_access(\stdClass $quiz, array $groupoverrides): \stdClass {
+        $access = clone $quiz;
+        foreach (['timelimit', 'timeclose'] as $field) {
+            $values = [];
+            foreach ($groupoverrides as $override) {
+                if (isset($override->$field)) {
+                    $values[] = (int) $override->$field;
+                }
+            }
+            if ($values) {
+                $access->$field = in_array(0, $values, true) ? 0 : max($values);
+            }
+        }
+        return $access;
+    }
+
+    /**
      * Quiz user override values; null means "no override of that field".
      *
-     * @param \stdClass $quiz Quiz record with timelimit and timeclose.
+     * @param \stdClass $quiz Quiz record with the user's timelimit and timeclose (see group_access()).
      * @param array $effective From effective().
      * @return array{timelimit: ?int, timeclose: ?int}
      */

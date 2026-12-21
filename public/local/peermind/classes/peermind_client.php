@@ -62,7 +62,7 @@ class peermind_client {
         $response = $this->send('GET', '/api/iomad/accommodations?' . http_build_query([
             'iomadUserId' => $userid,
             'iomadCompanyId' => $companyid,
-        ]));
+        ]), null, 200, [], self::ACCOMMODATION_STATUSES);
         $body = $this->decode($response);
         if (($body['iomadUserId'] ?? null) !== $userid || ($body['iomadCompanyId'] ?? null) !== $companyid
                 || !isset($body['approvals']) || !is_array($body['approvals']) || !array_is_list($body['approvals'])) {
@@ -152,6 +152,12 @@ class peermind_client {
     private const AI_REFUSALS = [
         'organization_membership_required' => 'peermindnotmember',
         'iomad_plugin_credential_revoked' => 'peermindcredentialrejected',
+    ];
+
+    /** @var string[] Error codes of the accommodation endpoint by status where they differ from other endpoints'. */
+    private const ACCOMMODATION_STATUSES = [
+        // The organization's accommodation limits exceed the current platform limits and need review.
+        409 => 'peermindaccommodationcaps',
     ];
 
     /** @var string[] Audit event types defined by contract section 4a. */
@@ -273,10 +279,11 @@ class peermind_client {
      * @param int $expected The only status that counts as success.
      * @param string[] $refusals Error codes for 403 responses by their body's `code`. When given, a 403 with another
      *     code is an unexpected status rather than a credential rejection.
+     * @param string[] $statuses Error codes by status for this endpoint, replacing the shared mapping.
      * @return ResponseInterface
      */
     private function send(string $method, string $path, ?array $json = null, int $expected = 200,
-            array $refusals = []): ResponseInterface {
+            array $refusals = [], array $statuses = []): ResponseInterface {
         if (!self::is_configured()) {
             throw new peermind_exception('peermindnotconfigured');
         }
@@ -306,7 +313,7 @@ class peermind_client {
             throw new peermind_exception($code !== null && isset($refusals[$code]) ? $refusals[$code] : 'peermindhttperror',
                 $status);
         }
-        $errorcode = match (true) {
+        $errorcode = $statuses[$status] ?? match (true) {
             $status === 401, $status === 403 => 'peermindcredentialrejected',
             $status === 404 => 'peermindunknownmapping',
             $status === 409 => 'peermindaiunavailable',

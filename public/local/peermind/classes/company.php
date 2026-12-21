@@ -89,6 +89,35 @@ final class company {
     }
 
     /**
+     * Whether a user is a current member of a company: assigned and not suspended in it.
+     *
+     * @param int $userid
+     * @param int $companyid
+     * @return bool
+     */
+    public static function is_current_member(int $userid, int $companyid): bool {
+        global $DB;
+        return $DB->record_exists('local_iomad_company_users', ['userid' => $userid, 'companyid' => $companyid, 'suspended' => 0]);
+    }
+
+    /**
+     * Whether a user is enrolled in any course of a company.
+     *
+     * @param int $userid
+     * @param int $companyid
+     * @return bool
+     */
+    public static function has_enrolled_course(int $userid, int $companyid): bool {
+        global $DB;
+        return $DB->record_exists_sql('SELECT 1
+                                         FROM {user_enrolments} ue
+                                         JOIN {enrol} e ON e.id = ue.enrolid
+                                         JOIN {local_iomad_company_courses} cc ON cc.courseid = e.courseid
+                                        WHERE ue.userid = :userid AND cc.companyid = :companyid',
+            ['userid' => $userid, 'companyid' => $companyid]);
+    }
+
+    /**
      * Course ids assigned to a company.
      *
      * @param int $companyid

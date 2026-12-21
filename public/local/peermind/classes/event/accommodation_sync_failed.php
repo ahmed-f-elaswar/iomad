@@ -37,6 +37,8 @@ class accommodation_sync_failed extends \core\event\base {
 
     #[\Override]
     public function get_description() {
-        return "Recalculating Peer Mind accommodations for the user with id '{$this->relateduserid}' in company '{$this->other['companyid']}' failed: {$this->other['errorcode']}.";
+        $scope = empty($this->other['courseid']) ? 'every course' : "course '{$this->other['courseid']}'";
+        return "Recalculating Peer Mind accommodations for the user with id '{$this->relateduserid}' in company " .
+            "'{$this->other['companyid']}' ($scope) failed: {$this->other['errorcode']}.";
     }
 }

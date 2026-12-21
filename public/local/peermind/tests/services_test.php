@@ -98,6 +98,83 @@ final class services_test extends \advanced_testcase {
     }
 
     /**
+     * A company with one course and an enrolled student member.
+     *
+     * @return array [company id, course, student]
+     */
+    private function company_with_student(): array {
+        $companyid = $this->create_test_company();
+        $course = $this->getDataGenerator()->create_course();
+        $this->add_company_course($companyid, (int) $course->id);
+        $student = $this->getDataGenerator()->create_user();
+        $this->getDataGenerator()->enrol_user($student->id, $course->id, 'student');
+        $this->add_company_user($companyid, (int) $student->id);
+        return [$companyid, $course, $student];
+    }
+
+    public function test_recalculate_needs_grantextension_for_assignments_and_retries_as_the_caller(): void {
+        global $DB;
+        $this->resetAfterTest();
+        $this->configure_peermind();
+        [$companyid, $course, $student] = $this->company_with_student();
+        $due = time() + WEEKSECS;
+        $assign = $this->getDataGenerator()->create_module('assign', ['course' => $course->id, 'duedate' => $due]);
+        $extension = fn() => (int) $DB->get_field('assign_user_flags', 'extensionduedate',
+            ['assignment' => $assign->id, 'userid' => $student->id]);
+        ['mock' => $mock] = $this->get_mocked_http_client();
+        $DB->delete_records('task_adhoc');
+
+        // Without mod/assign:grantextension: a specific failure, nothing written, and a retry with the same authority.
+        $caller = $this->service_user('local/peermind:recalculateoverrides');
+        $this->setUser($caller);
+        $mock->append($this->accommodations_response((int) $student->id, $companyid, [$this->approval(null, DAYSECS)]));
+        $result = external_api::clean_returnvalue(recalculate_user_overrides::execute_returns(),
+            recalculate_user_overrides::execute((int) $student->id, $companyid));
+
+        $this->assertSame('failed', $result['results'][0]['outcome']);
+        $this->assertStringContainsString('mod/assign:grantextension', $result['results'][0]['message']);
+        $this->assertSame(0, $extension());
+        $retries = \core\task\manager::get_adhoc_tasks(task\recalculate_user::class);
+        $this->assertCount(1, $retries);
+        $this->assertEquals($caller->id, reset($retries)->get_userid());
+
+        // With it, the extension is written through the web service.
+        $this->setUser($this->service_user('local/peermind:recalculateoverrides', 'mod/assign:grantextension'));
+        $mock->append($this->accommodations_response((int) $student->id, $companyid, [$this->approval(null, DAYSECS)]));
+        $result = external_api::clean_returnvalue(recalculate_user_overrides::execute_returns(),
+            recalculate_user_overrides::execute((int) $student->id, $companyid));
+        $this->assertSame('created', $result['results'][0]['outcome']);
+        $this->assertSame($due + DAYSECS, $extension());
+    }
+
+    public function test_recalculate_withdraws_the_plugins_overrides_of_a_user_who_left_the_company(): void {
+        global $DB;
+        $this->resetAfterTest();
+        $this->configure_peermind();
+        [$companyid, $course, $student] = $this->company_with_student();
+        $quiz = $this->getDataGenerator()->create_module('quiz', ['course' => $course->id, 'timelimit' => 1200]);
+        $teacherquiz = $this->getDataGenerator()->create_module('quiz', ['course' => $course->id, 'timelimit' => 600]);
+        (new \mod_quiz\local\override_manager($teacherquiz, \context_module::instance($teacherquiz->cmid)))
+            ->save_override(['userid' => $student->id, 'attempts' => 3]);
+        $this->setUser($this->service_user('local/peermind:recalculateoverrides', 'mod/assign:grantextension'));
+        ['mock' => $mock] = $this->get_mocked_http_client();
+        $mock->append($this->accommodations_response((int) $student->id, $companyid, [$this->approval(25, null)]));
+        $first = recalculate_user_overrides::execute((int) $student->id, $companyid);
+        $this->assertSame(['created', 'conflict'], array_column($first['results'], 'outcome'));
+
+        $DB->delete_records('local_iomad_company_users', ['userid' => $student->id, 'companyid' => $companyid]);
+        $result = external_api::clean_returnvalue(recalculate_user_overrides::execute_returns(),
+            recalculate_user_overrides::execute((int) $student->id, $companyid));
+
+        $outcomes = array_column($result['results'], 'outcome', 'cmid');
+        $this->assertSame([(int) $quiz->cmid => 'removed', (int) $teacherquiz->cmid => 'none'], $outcomes);
+        $this->assertFalse($DB->record_exists('quiz_overrides', ['quiz' => $quiz->id, 'userid' => $student->id]));
+        $this->assertEquals(3, $DB->get_field('quiz_overrides', 'attempts', ['quiz' => $teacherquiz->id,
+            'userid' => $student->id]), 'The teacher\'s own override is untouched');
+        $this->assertSame(0, $mock->count(), 'Peer Mind is not asked about a user outside the company');
+    }
+
+    /**
      * Create an iomadoidc user bound to a Nextcloud subject.
      *
      * @param string $subject

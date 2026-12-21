@@ -19,7 +19,8 @@ namespace local_peermind\accommodation;
 use local_peermind\event\accommodation_sync_failed;
 
 /**
- * Visible record of failed recalculations; cleared by the next successful one.
+ * Visible record of failed recalculations, one per user, company and course (course 0: a recalculation of every
+ * course). A successful recalculation clears only the records of the courses it recalculated.
  *
  * @package    local_peermind
  * @copyright  2026 Peer Mind maintainers
@@ -31,13 +32,15 @@ final class failures {
      *
      * @param int $userid
      * @param int $companyid
+     * @param int $courseid The course recalculated, or 0 for every course.
      * @param string $errorcode
      * @param string $message
      */
-    public static function record(int $userid, int $companyid, string $errorcode, string $message): void {
+    public static function record(int $userid, int $companyid, int $courseid, string $errorcode, string $message): void {
         global $DB;
         $now = \core\di::get(\core\clock::class)->time();
-        $existing = $DB->get_record('local_peermind_sync', ['userid' => $userid, 'companyid' => $companyid]);
+        $existing = $DB->get_record('local_peermind_sync', ['userid' => $userid, 'companyid' => $companyid,
+            'courseid' => $courseid]);
         if ($existing) {
             $existing->errorcode = $errorcode;
             $existing->errormessage = $message;
@@ -48,6 +51,7 @@ final class failures {
             $DB->insert_record('local_peermind_sync', (object) [
                 'userid' => $userid,
                 'companyid' => $companyid,
+                'courseid' => $courseid,
                 'errorcode' => $errorcode,
                 'errormessage' => $message,
                 'failures' => 1,
@@ -58,18 +62,32 @@ final class failures {
         accommodation_sync_failed::create([
             'context' => \context_system::instance(),
             'relateduserid' => $userid,
-            'other' => ['companyid' => $companyid, 'errorcode' => $errorcode],
+            'other' => ['companyid' => $companyid, 'courseid' => $courseid, 'errorcode' => $errorcode],
         ])->trigger();
     }
 
     /**
-     * Clear the failure record after a successful recalculation.
+     * Clear failure records after a recalculation in which Peer Mind answered.
      *
      * @param int $userid
      * @param int $companyid
+     * @param int|null $courseid The course recalculated; null when every course was, which also clears the records of
+     *     earlier recalculations of single courses or of every course.
+     * @param int[] $keep Courses that failed again and keep their record.
      */
-    public static function clear(int $userid, int $companyid): void {
+    public static function clear(int $userid, int $companyid, ?int $courseid, array $keep = []): void {
         global $DB;
-        $DB->delete_records('local_peermind_sync', ['userid' => $userid, 'companyid' => $companyid]);
+        $select = 'userid = :userid AND companyid = :companyid';
+        $params = ['userid' => $userid, 'companyid' => $companyid];
+        if ($courseid !== null) {
+            $select .= ' AND courseid = :courseid';
+            $params['courseid'] = $courseid;
+        }
+        if ($keep) {
+            [$notin, $keepparams] = $DB->get_in_or_equal($keep, SQL_PARAMS_NAMED, 'keep', false);
+            $select .= " AND courseid $notin";
+            $params += $keepparams;
+        }
+        $DB->delete_records_select('local_peermind_sync', $select, $params);
     }
 }

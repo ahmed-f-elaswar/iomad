@@ -29,7 +29,8 @@ $functions = [
         'classname' => \local_peermind\external\recalculate_user_overrides::class,
         'description' => 'Recalculate accommodation-derived overrides for one user in one company.',
         'type' => 'write',
-        'capabilities' => 'local/peermind:recalculateoverrides',
+        // Assignment extensions are written with the calling account's mod/assign:grantextension (checked per assignment).
+        'capabilities' => 'local/peermind:recalculateoverrides, mod/assign:grantextension',
     ],
     'local_peermind_get_status' => [
         'classname' => \local_peermind\external\get_status::class,

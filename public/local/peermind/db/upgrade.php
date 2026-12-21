@@ -72,5 +72,24 @@ function xmldb_local_peermind_upgrade($oldversion) {
         }
         upgrade_plugin_savepoint(true, 2026122000, 'local', 'peermind');
     }
+
+    if ($oldversion < 2026122100) {
+        // Failure records are kept per course (0: a recalculation of every course), so that a course-scoped success no
+        // longer clears another course's failure. Existing records were company-wide and get course 0.
+        $table = new xmldb_table('local_peermind_sync');
+        $index = new xmldb_index('userid-companyid', XMLDB_INDEX_UNIQUE, ['userid', 'companyid']);
+        if ($dbman->index_exists($table, $index)) {
+            $dbman->drop_index($table, $index);
+        }
+        $field = new xmldb_field('courseid', XMLDB_TYPE_INTEGER, '10', null, XMLDB_NOTNULL, null, '0', 'companyid');
+        if (!$dbman->field_exists($table, $field)) {
+            $dbman->add_field($table, $field);
+        }
+        $index = new xmldb_index('userid-companyid-courseid', XMLDB_INDEX_UNIQUE, ['userid', 'companyid', 'courseid']);
+        if (!$dbman->index_exists($table, $index)) {
+            $dbman->add_index($table, $index);
+        }
+        upgrade_plugin_savepoint(true, 2026122100, 'local', 'peermind');
+    }
     return true;
 }

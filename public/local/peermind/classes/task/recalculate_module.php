@@ -16,8 +16,6 @@
 
 namespace local_peermind\task;
 
-use local_peermind\company;
-
 /**
  * Fan out recalculation to every enrolled company member after a quiz or assignment changed.
  *
@@ -51,16 +49,6 @@ class recalculate_module extends \core\task\adhoc_task {
             mtrace("Course module {$cmid} no longer exists.");
             return;
         }
-        $companyid = company::for_course((int) $cm->course);
-        if (!$companyid) {
-            mtrace("Course {$cm->course} belongs to no company.");
-            return;
-        }
-        $context = \context_course::instance($cm->course);
-        foreach (get_enrolled_users($context, '', 0, 'u.id') as $user) {
-            if (company::is_member((int) $user->id, $companyid)) {
-                recalculate_user::queue((int) $user->id, $companyid, (int) $cm->course);
-            }
-        }
+        recalculate_course::fan_out((int) $cm->course);
     }
 }

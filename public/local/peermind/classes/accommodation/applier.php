@@ -66,6 +66,9 @@ class applier {
     /**
      * Recalculate one user's overrides in one company.
      *
+     * A user who is no longer a current member of the company (unassigned or suspended there) has no accommodation in
+     * it: Peer Mind is not asked and only the plugin's own overrides are withdrawn (see withdraw_user()).
+     *
      * @param int $userid
      * @param int $companyid
      * @param int|null $courseid Limit to one course.
@@ -79,19 +82,20 @@ class applier {
         if (!company::exists($companyid)) {
             throw new moodle_exception('unknowncompany', 'local_peermind', '', $companyid);
         }
-        if (!company::is_member($userid, $companyid)) {
-            throw new moodle_exception('usernotincompany', 'local_peermind');
+        if (!company::is_current_member($userid, $companyid)) {
+            return $this->withdraw_user($userid, $companyid, $courseid);
         }
         try {
             $approvals = $this->client->get_accommodations($userid, $companyid);
         } catch (peermind_exception $e) {
-            failures::record($userid, $companyid, $e->errorcode, $e->getMessage());
+            failures::record($userid, $companyid, $courseid ?? 0, $e->errorcode, $e->getMessage());
             throw $e;
         }
         $effective = calculator::effective($approvals, \core\di::get(\core\clock::class)->time());
 
         $companycourses = company::course_ids($companyid);
         $results = [];
+        $courses = [];
         foreach (enrol_get_all_users_courses($userid, false, 'id') as $course) {
             if (!in_array((int) $course->id, $companycourses, true) || ($courseid && $course->id != $courseid)) {
                 continue;
@@ -102,28 +106,91 @@ class applier {
                     if ($cm->deletioninprogress) {
                         continue;
                     }
-                    try {
-                        $outcome = $modname === 'quiz'
-                            ? $this->apply_quiz($cm, $userid, $companyid, $effective)
-                            : $this->apply_assign($cm, $userid, $companyid, $effective);
-                        $results[] = ['cmid' => (int) $cm->id, 'modname' => $modname, 'outcome' => $outcome[0],
-                            'message' => $outcome[1]];
-                    } catch (\Throwable $e) {
-                        $results[] = ['cmid' => (int) $cm->id, 'modname' => $modname, 'outcome' => 'failed',
-                            'message' => $e->getMessage()];
-                    }
+                    $results[] = $this->apply($cm, $userid, $companyid, $effective);
+                    $courses[(int) $cm->id] = (int) $course->id;
                 }
             }
         }
-
-        $failed = array_filter($results, fn(array $r): bool => $r['outcome'] === 'failed');
-        if ($failed) {
-            failures::record($userid, $companyid, 'activitywritefailed',
-                implode('; ', array_map(fn(array $r): string => "cm {$r['cmid']}: {$r['message']}", $failed)));
-        } else {
-            failures::clear($userid, $companyid);
-        }
+        self::settle($userid, $companyid, $courseid, $results, $courses);
         return $results;
+    }
+
+    /**
+     * Withdraw the plugin's own overrides of a user who is no longer a current member of a company.
+     *
+     * Overrides and extensions the plugin wrote and nobody changed are removed; changed ones are reported as conflicts
+     * and kept. Other overrides are never touched, and Peer Mind is not asked.
+     *
+     * @param int $userid
+     * @param int $companyid
+     * @param int|null $courseid Limit to one course.
+     * @return array[] Per-activity results, as from recalculate_user().
+     */
+    public function withdraw_user(int $userid, int $companyid, ?int $courseid = null): array {
+        global $DB;
+        $none = calculator::effective([], 0);
+        $results = [];
+        $courses = [];
+        $tracks = $DB->get_records('local_peermind_override', ['userid' => $userid, 'companyid' => $companyid], 'cmid');
+        foreach ($tracks as $track) {
+            $cm = get_coursemodule_from_id('', $track->cmid);
+            if (!$cm) {
+                // The activity was deleted with its overrides.
+                $DB->delete_records('local_peermind_override', ['id' => $track->id]);
+                continue;
+            }
+            if (($courseid && (int) $cm->course !== $courseid) || $cm->deletioninprogress) {
+                continue;
+            }
+            $results[] = $this->apply(get_fast_modinfo($cm->course, -1)->get_cm($cm->id), $userid, $companyid, $none);
+            $courses[(int) $cm->id] = (int) $cm->course;
+        }
+        self::settle($userid, $companyid, $courseid, $results, $courses);
+        return $results;
+    }
+
+    /**
+     * Apply the accommodation to one activity; any error becomes a `failed` result.
+     *
+     * @param \cm_info $cm
+     * @param int $userid
+     * @param int $companyid
+     * @param array $effective
+     * @return array Result: cmid, modname, outcome, message.
+     */
+    private function apply(\cm_info $cm, int $userid, int $companyid, array $effective): array {
+        try {
+            [$outcome, $message] = $cm->modname === 'quiz'
+                ? $this->apply_quiz($cm, $userid, $companyid, $effective)
+                : $this->apply_assign($cm, $userid, $companyid, $effective);
+        } catch (\Throwable $e) {
+            [$outcome, $message] = ['failed', $e->getMessage()];
+        }
+        return ['cmid' => (int) $cm->id, 'modname' => $cm->modname, 'outcome' => $outcome, 'message' => $message];
+    }
+
+    /**
+     * Keep the failure records in line with a recalculation that got an answer from Peer Mind: one record per course
+     * with failed activities. A recalculation of every course clears the user's other records in the company; one of a
+     * single course clears only that course's record, so failures elsewhere stay visible.
+     *
+     * @param int $userid
+     * @param int $companyid
+     * @param int|null $courseid The course recalculated, or null for every course.
+     * @param array[] $results
+     * @param int[] $courses Course of each result's course module.
+     */
+    private static function settle(int $userid, int $companyid, ?int $courseid, array $results, array $courses): void {
+        $failed = [];
+        foreach ($results as $result) {
+            if ($result['outcome'] === 'failed') {
+                $failed[$courses[$result['cmid']]][] = "cm {$result['cmid']}: {$result['message']}";
+            }
+        }
+        failures::clear($userid, $companyid, $courseid, array_keys($failed));
+        foreach ($failed as $failedcourse => $messages) {
+            failures::record($userid, $companyid, $failedcourse, 'activitywritefailed', implode('; ', $messages));
+        }
     }
 
     /**
@@ -139,11 +206,15 @@ class applier {
         global $DB;
         $quiz = $DB->get_record('quiz', ['id' => $cm->instance], '*', MUST_EXIST);
         $quiz->cmid = $cm->id;
-        $desired = calculator::quiz($quiz, $effective);
+        // Each set user override field replaces the group overrides' value, so derived values start from the user's
+        // access with group overrides applied. The manager drops form values equal to the quiz it is given, so it
+        // gets that access too: a derived value equal to the quiz's own setting is still stored.
+        $access = calculator::group_access($quiz, self::group_overrides($quiz, $userid));
+        $desired = calculator::quiz($access, $effective);
         $wanted = $desired['timelimit'] !== null || $desired['timeclose'] !== null;
         $existing = $DB->get_record('quiz_overrides', ['quiz' => $quiz->id, 'userid' => $userid]) ?: null;
         $track = $DB->get_record('local_peermind_override', ['cmid' => $cm->id, 'userid' => $userid]) ?: null;
-        $manager = new \mod_quiz\local\override_manager($quiz, context_module::instance($cm->id));
+        $manager = new \mod_quiz\local\override_manager($access, context_module::instance($cm->id));
 
         if ($track && !$existing) {
             if ($track->status === self::STATUS_APPLIED) {
@@ -171,6 +242,10 @@ class applier {
         }
 
         if ($existing) {
+            if (self::changed_by_others($track, (int) $existing->id)) {
+                // The changed override may still hold derived values: it stays reported, also after a withdrawal.
+                return $this->conflict($cm, $userid, $companyid, $track, 'changedbyothers', (int) $existing->id);
+            }
             if (!$wanted) {
                 if ($track) {
                     $DB->delete_records('local_peermind_override', ['id' => $track->id]);
@@ -231,6 +306,10 @@ class applier {
         }
 
         if ($current > 0) {
+            if (self::changed_by_others($track, null)) {
+                // The changed extension may still hold the derived date: it stays reported, also after a withdrawal.
+                return $this->conflict($cm, $userid, $companyid, $track, 'changedbyothers', null);
+            }
             if ($desired === null) {
                 if ($track) {
                     $DB->delete_records('local_peermind_override', ['id' => $track->id]);
@@ -255,11 +334,17 @@ class applier {
     /**
      * Save an assignment extension, failing explicitly when IOMAD refuses it.
      *
+     * Core requires mod/assign:grantextension of the account running the recalculation (the Peer Mind service account
+     * for the web service); it is checked first so that its absence is reported as such.
+     *
      * @param \assign $assign
      * @param int $userid
      * @param int $duedate 0 removes the extension.
      */
     private function save_extension(\assign $assign, int $userid, int $duedate): void {
+        if (!has_capability('mod/assign:grantextension', $assign->get_context())) {
+            throw new moodle_exception('grantextensionrequired', 'local_peermind');
+        }
         $saved = $this->write(fn() => $assign->save_user_extension($userid, $duedate));
         if (!$saved) {
             throw new moodle_exception('extensionrefused', 'local_peermind');
@@ -378,6 +463,36 @@ class applier {
             $data['id'] = $id;
         }
         return $data;
+    }
+
+    /**
+     * The quiz overrides of the user's groups in the quiz's course.
+     *
+     * @param \stdClass $quiz
+     * @param int $userid
+     * @return \stdClass[]
+     */
+    private static function group_overrides(\stdClass $quiz, int $userid): array {
+        global $DB;
+        $groups = groups_get_user_groups((int) $quiz->course, $userid)[0] ?? [];
+        if (!$groups) {
+            return [];
+        }
+        [$insql, $params] = $DB->get_in_or_equal(array_values($groups), SQL_PARAMS_NAMED);
+        return $DB->get_records_select('quiz_overrides', "quiz = :quiz AND groupid $insql", $params + ['quiz' => $quiz->id],
+            '', 'id, timelimit, timeclose');
+    }
+
+    /**
+     * Whether the tracking record is a plugin write that someone else changed and that still exists.
+     *
+     * @param \stdClass|null $track
+     * @param int|null $overrideid The existing quiz override, or null for an assignment extension.
+     * @return bool
+     */
+    private static function changed_by_others(?\stdClass $track, ?int $overrideid): bool {
+        return $track !== null && $track->status === self::STATUS_CONFLICT && $track->conflict === 'changedbyothers'
+            && ($overrideid === null || (int) $track->overrideid === $overrideid);
     }
 
     /**

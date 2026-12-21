@@ -45,11 +45,11 @@ foreach (\local_peermind\ai\company_ai::provider_problems() as $problem) {
 echo $OUTPUT->heading(get_string('status_failures', 'local_peermind'), 3);
 $failures = $DB->get_records('local_peermind_sync', null, 'timemodified DESC', '*', 0, 200);
 $table = new html_table();
-$table->head = ['userid', 'companyid', get_string('error'), get_string('status_failurecount', 'local_peermind'),
-    get_string('lastmodified')];
+$table->head = ['userid', 'companyid', get_string('course'), get_string('error'),
+    get_string('status_failurecount', 'local_peermind'), get_string('lastmodified')];
 foreach ($failures as $row) {
-    $table->data[] = [$row->userid, $row->companyid, s($row->errorcode . ': ' . $row->errormessage), $row->failures,
-        userdate($row->timemodified)];
+    $table->data[] = [$row->userid, $row->companyid, $row->courseid ?: get_string('all'),
+        s($row->errorcode . ': ' . $row->errormessage), $row->failures, userdate($row->timemodified)];
 }
 echo $failures ? html_writer::table($table) : html_writer::tag('p', get_string('none'));
 

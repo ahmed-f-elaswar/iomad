@@ -22,11 +22,14 @@ use core_external\external_multiple_structure;
 use core_external\external_single_structure;
 use core_external\external_value;
 use local_peermind\accommodation\applier;
+use local_peermind\task\recalculate_user;
 
 /**
  * Recalculate accommodation-derived overrides for one user in one company (contract section 3).
  *
- * A Peer Mind failure is returned as an exception; no override is written in that case.
+ * A Peer Mind failure is returned as an exception; no override is written in that case. Activities that could not be
+ * written are reported as `failed` and retried in the background with the calling account's authority. For a user who
+ * is no longer a current member of the company, only the plugin's own unchanged overrides are withdrawn.
  *
  * @package    local_peermind
  * @copyright  2026 Peer Mind maintainers
@@ -53,6 +56,7 @@ class recalculate_user_overrides extends external_api {
      * @return array
      */
     public static function execute(int $userid, int $companyid): array {
+        global $USER;
         ['userid' => $userid, 'companyid' => $companyid] = self::validate_parameters(self::execute_parameters(),
             ['userid' => $userid, 'companyid' => $companyid]);
         $context = \context_system::instance();
@@ -60,6 +64,9 @@ class recalculate_user_overrides extends external_api {
         require_capability('local/peermind:recalculateoverrides', $context);
 
         $results = (new applier())->recalculate_user($userid, $companyid);
+        if (in_array('failed', array_column($results, 'outcome'), true)) {
+            recalculate_user::queue($userid, $companyid, null, (int) $USER->id);
+        }
         return ['userid' => $userid, 'companyid' => $companyid, 'results' => $results];
     }
 
