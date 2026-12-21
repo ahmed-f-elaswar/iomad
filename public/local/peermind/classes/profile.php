@@ -34,12 +34,37 @@ final class profile {
     private const IMAGE_TYPES = ['image/png' => 'png', 'image/jpeg' => 'jpg', 'image/gif' => 'gif', 'image/webp' => 'webp'];
 
     /**
-     * Configured Nextcloud origin without a trailing slash.
+     * Configured Nextcloud origin without a trailing slash, or '' when it is unset or not a valid origin.
      *
      * @return string
      */
     public static function nextcloud_origin(): string {
-        return rtrim(trim((string) get_config('local_peermind', 'nextcloudorigin')), '/');
+        $origin = trim((string) get_config('local_peermind', 'nextcloudorigin'));
+        return self::is_valid_origin($origin) ? rtrim($origin, '/') : '';
+    }
+
+    /**
+     * Whether a value is a Nextcloud origin that profile links and avatar copies may use.
+     *
+     * An absolute https URL with a host, an optional port and at most the root path, without credentials, query or
+     * fragment. Plain http is accepted only for 127.0.0.1, as in Peer Mind's local development setup.
+     *
+     * @param string $origin
+     * @return bool
+     */
+    public static function is_valid_origin(string $origin): bool {
+        $parts = parse_url($origin);
+        if (!is_array($parts) || filter_var($origin, FILTER_VALIDATE_URL) === false
+                || clean_param($origin, PARAM_URL) !== $origin) {
+            return false;
+        }
+        $scheme = $parts['scheme'] ?? '';
+        $host = $parts['host'] ?? '';
+        return ($scheme === 'https' || ($scheme === 'http' && $host === '127.0.0.1'))
+            && $host !== ''
+            && !array_diff(array_keys($parts), ['scheme', 'host', 'port', 'path'])
+            && ($parts['path'] ?? '/') === '/'
+            && ($parts['port'] ?? 1) > 0;
     }
 
     /**
@@ -107,7 +132,7 @@ final class profile {
         $origin = self::nextcloud_origin();
         $subject = self::nextcloud_userid($userid);
         if ($origin === '' || $subject === null) {
-            return 'skipped (no Nextcloud origin or verified identity)';
+            return 'skipped (no valid Nextcloud origin or no verified identity)';
         }
         try {
             $response = \core\di::get(http_client::class)->request('GET',

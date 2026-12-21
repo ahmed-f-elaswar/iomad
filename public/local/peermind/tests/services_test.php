@@ -30,6 +30,7 @@ use local_peermind\external\recalculate_user_overrides;
  * @covers     \local_peermind\external\get_status
  * @covers     \local_peermind\external\recalculate_user_overrides
  * @covers     \local_peermind\profile
+ * @covers     \local_peermind\admin\setting_nextcloud_origin
  * @covers     ::local_peermind_myprofile_navigation
  * @covers     \local_peermind\ai\company_ai
  */
@@ -351,10 +352,51 @@ final class services_test extends \advanced_testcase {
         $this->setAdminUser();
         $this->configure_peermind();
         $setting = admin_get_root(true)->locate('local_peermind')->settings->local_peermindnextcloudorigin;
-        foreach (['javascript:alert(1)', 'data:text/html,x', 'https://user:secret@cloud.example'] as $unsafe) {
-            $this->assertNotSame('', $setting->write_setting($unsafe), $unsafe);
+        $this->assertInstanceOf(admin\setting_nextcloud_origin::class, $setting);
+        $error = get_string('nextcloudorigininvalid', 'local_peermind');
+        foreach ([
+            'javascript:alert(1)', 'data:text/html,x', 'https://user:secret@cloud.example', 'https://user@cloud.example',
+            'ftp://cloud.example', 'http://cloud.example', 'http://localhost:8080', 'HTTPS://cloud.example',
+            'cloud.example', '/relative/path', '//cloud.example', 'https://', 'https://cloud example',
+            'https://cloud.example/nextcloud', 'https://cloud.example//', 'https://cloud.example?x=1', 'https://cloud.example?',
+            'https://cloud.example#frag', 'https://cloud.example#', 'https://cloud.example:0', 'https://cloud.example:99999',
+        ] as $unsafe) {
+            $this->assertSame($error, $setting->write_setting($unsafe), $unsafe);
             $this->assertSame('https://cloud.example', get_config('local_peermind', 'nextcloudorigin'), $unsafe);
         }
+    }
+
+    public function test_profile_origin_setting_accepts_https_origins_or_nothing(): void {
+        global $CFG;
+        require_once($CFG->libdir . '/adminlib.php');
+        $this->resetAfterTest();
+        $this->setAdminUser();
+        $setting = admin_get_root(true)->locate('local_peermind')->settings->local_peermindnextcloudorigin;
+        foreach ([
+            'https://cloud.example.org' => 'https://cloud.example.org',
+            ' https://cloud.example.org:8443/ ' => 'https://cloud.example.org:8443/',
+            'http://127.0.0.1:8080' => 'http://127.0.0.1:8080',
+            '' => '',
+        ] as $value => $stored) {
+            $this->assertSame('', $setting->write_setting($value), "'{$value}'");
+            $this->assertSame($stored, get_config('local_peermind', 'nextcloudorigin'), "'{$value}'");
+        }
+    }
+
+    public function test_profile_links_and_avatars_ignore_a_stored_origin_that_is_not_valid(): void {
+        $this->resetAfterTest();
+        $this->configure_peermind();
+        $user = $this->oidc_user('alice');
+        $history = [];
+        $this->get_mocked_http_client($history);
+        foreach (['ftp://cloud.example', 'cloud.example', 'http://cloud.example', 'https://cloud.example/nextcloud',
+                'https://cloud.example?x=1', 'https://user@cloud.example'] as $stored) {
+            set_config('nextcloudorigin', $stored, 'local_peermind');
+            $this->assertSame('', profile::nextcloud_origin(), $stored);
+            $this->assertSame([], profile::links((int) $user->id, true), $stored);
+            $this->assertStringStartsWith('skipped', profile::sync_avatar((int) $user->id), $stored);
+        }
+        $this->assertSame([], $history, 'Nothing is requested from an invalid origin');
     }
 
     public function test_avatar_is_copied_only_when_nextcloud_shows_a_public_custom_avatar(): void {
