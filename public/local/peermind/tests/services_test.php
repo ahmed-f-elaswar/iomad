@@ -178,17 +178,30 @@ final class services_test extends \advanced_testcase {
      * Create an iomadoidc user bound to a Nextcloud subject.
      *
      * @param string $subject
+     * @param array $record Further user fields.
      * @return \stdClass
      */
-    private function oidc_user(string $subject): \stdClass {
+    private function oidc_user(string $subject, array $record = []): \stdClass {
+        $user = $this->getDataGenerator()->create_user(['auth' => 'iomadoidc'] + $record
+            + ['username' => \core_text::strtolower($subject)]);
+        $this->add_subject_token($user, $subject);
+        return $user;
+    }
+
+    /**
+     * Store the auth_iomadoidc token row that binds a user to a subject at sign-in.
+     *
+     * @param \stdClass $user
+     * @param string $subject
+     * @param string $resource Token resource; a subject is unique per resource.
+     */
+    private function add_subject_token(\stdClass $user, string $subject, string $resource = ''): void {
         global $DB;
-        $user = $this->getDataGenerator()->create_user(['auth' => 'iomadoidc', 'username' => \core_text::strtolower($subject)]);
         $DB->insert_record('auth_iomadoidc_token', (object) [
             'iomadoidcuniqid' => $subject, 'username' => $user->username, 'userid' => $user->id,
-            'iomadoidcusername' => $subject, 'useridentifier' => $subject, 'scope' => 'openid', 'tokenresource' => '',
+            'iomadoidcusername' => $subject, 'useridentifier' => $subject, 'scope' => 'openid', 'tokenresource' => $resource,
             'authcode' => '', 'token' => '', 'expiry' => 0, 'refreshtoken' => '', 'idtoken' => '',
         ]);
-        return $user;
     }
 
     public function test_profile_links_use_the_verified_subject_only(): void {
@@ -203,6 +216,100 @@ final class services_test extends \advanced_testcase {
 
         $manual = $this->getDataGenerator()->create_user(['firstname' => 'Check', 'lastname' => 'Upper']);
         $this->assertSame([], profile::links((int) $manual->id, true), 'No link without a verified OIDC subject');
+    }
+
+    public function test_profile_links_follow_each_subject_when_display_names_match(): void {
+        $this->resetAfterTest();
+        $this->configure_peermind();
+        // As provisioned: the Nextcloud display name is the first name and '-' the last name.
+        $name = ['firstname' => 'Sam Taylor', 'lastname' => '-'];
+        $first = $this->oidc_user('sam.taylor', $name);
+        $second = $this->oidc_user('sam.taylor2', $name);
+        $manual = $this->getDataGenerator()->create_user($name);
+        $this->assertSame(fullname($first), fullname($second));
+
+        $this->assertSame('https://cloud.example/index.php/u/sam.taylor',
+            profile::links((int) $first->id, false)['nextcloudprofile']->out(false));
+        $this->assertSame('https://cloud.example/index.php/u/sam.taylor2',
+            profile::links((int) $second->id, false)['nextcloudprofile']->out(false));
+        $this->assertSame([], profile::links((int) $manual->id, false));
+    }
+
+    public function test_profile_links_refuse_ambiguous_or_unusable_subjects(): void {
+        global $DB;
+        $this->resetAfterTest();
+        $this->configure_peermind();
+        $ambiguous = $this->oidc_user('first.subject');
+        $this->add_subject_token($ambiguous, 'second.subject');
+        $repeated = $this->oidc_user('same.subject');
+        $this->add_subject_token($repeated, 'same.subject', 'second-resource');
+        $blank = $this->getDataGenerator()->create_user(['auth' => 'iomadoidc']);
+        $this->add_subject_token($blank, '');
+        $switched = $this->oidc_user('switched.subject');
+        $DB->set_field('user', 'auth', 'manual', ['id' => $switched->id]);
+
+        $this->assertNull(profile::nextcloud_userid((int) $ambiguous->id));
+        $this->assertSame('same.subject', profile::nextcloud_userid((int) $repeated->id));
+        foreach ([$ambiguous, $blank, $switched] as $user) {
+            $this->assertSame([], profile::links((int) $user->id, true), $user->username);
+        }
+        $history = [];
+        $this->get_mocked_http_client($history);
+        $this->assertStringStartsWith('skipped', profile::sync_avatar((int) $ambiguous->id));
+        $this->assertSame([], $history, 'No avatar is requested for an ambiguous identity');
+    }
+
+    public function test_profile_links_encode_the_subject_as_one_path_segment(): void {
+        $this->resetAfterTest();
+        $this->configure_peermind();
+        $n = 0;
+        foreach ([
+            'check@at.example' => 'check%40at.example',
+            "Check O'Space" => 'Check%20O%27Space',
+            'zoë' => 'zo%C3%AB',
+            'a/b?c#d%e' => 'a%2Fb%3Fc%23d%25e',
+        ] as $subject => $encoded) {
+            $user = $this->oidc_user($subject, ['username' => 'encoded' . ++$n]);
+            $this->assertSame("https://cloud.example/index.php/u/{$encoded}",
+                profile::links((int) $user->id, false)['nextcloudprofile']->out(false), $subject);
+        }
+
+        $history = [];
+        ['mock' => $mock] = $this->get_mocked_http_client($history);
+        $mock->append(new Response(404));
+        try {
+            profile::sync_avatar((int) $user->id);
+            $this->fail('A missing avatar must fail explicitly');
+        } catch (peermind_exception $e) {
+            $this->assertSame('https://cloud.example/index.php/avatar/a%2Fb%3Fc%23d%25e/512',
+                (string) $history[0]['request']->getUri());
+        }
+    }
+
+    public function test_profile_links_need_a_configured_origin(): void {
+        $this->resetAfterTest();
+        $this->configure_peermind();
+        $user = $this->oidc_user('alice');
+        foreach (['', '   ', '/'] as $origin) {
+            set_config('nextcloudorigin', $origin, 'local_peermind');
+            $this->assertSame([], profile::links((int) $user->id, true), "origin '{$origin}'");
+        }
+        set_config('nextcloudorigin', ' https://cloud.example/ ', 'local_peermind');
+        $this->assertSame('https://cloud.example/index.php/u/alice',
+            profile::links((int) $user->id, false)['nextcloudprofile']->out(false));
+    }
+
+    public function test_profile_origin_setting_refuses_unsafe_values(): void {
+        global $CFG;
+        require_once($CFG->libdir . '/adminlib.php');
+        $this->resetAfterTest();
+        $this->setAdminUser();
+        $this->configure_peermind();
+        $setting = admin_get_root(true)->locate('local_peermind')->settings->local_peermindnextcloudorigin;
+        foreach (['javascript:alert(1)', 'data:text/html,x', 'https://user:secret@cloud.example'] as $unsafe) {
+            $this->assertNotSame('', $setting->write_setting($unsafe), $unsafe);
+            $this->assertSame('https://cloud.example', get_config('local_peermind', 'nextcloudorigin'), $unsafe);
+        }
     }
 
     public function test_avatar_is_copied_only_when_nextcloud_shows_a_public_custom_avatar(): void {
