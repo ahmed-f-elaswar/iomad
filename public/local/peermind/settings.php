@@ -40,9 +40,9 @@ if ($hassiteconfig) {
     $settings->add(new admin_setting_configtext('local_peermind/requesttimeout',
         new lang_string('requesttimeout', 'local_peermind'),
         new lang_string('requesttimeout_desc', 'local_peermind'), 10, PARAM_INT));
-    $settings->add(new admin_setting_configtext('local_peermind/nextcloudorigin',
+    $settings->add(new \local_peermind\admin\setting_nextcloud_origin('local_peermind/nextcloudorigin',
         new lang_string('nextcloudorigin', 'local_peermind'),
-        new lang_string('nextcloudorigin_desc', 'local_peermind'), '', PARAM_URL));
+        new lang_string('nextcloudorigin_desc', 'local_peermind')));
 
     $settings->add(new admin_setting_heading('local_peermind/guard',
         new lang_string('settings_guard', 'local_peermind'),
