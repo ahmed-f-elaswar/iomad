@@ -22,7 +22,7 @@ use local_peermind\profile;
  * Nextcloud origin setting: empty, or an origin that {@see profile::is_valid_origin()} accepts.
  *
  * @package    local_peermind
- * @copyright  2026 Peer Mind maintainers
+ * @copyright  2026 PeerMind maintainers
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
 final class setting_nextcloud_origin extends \admin_setting_configtext {

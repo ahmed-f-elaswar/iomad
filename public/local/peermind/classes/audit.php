@@ -17,13 +17,13 @@
 namespace local_peermind;
 
 /**
- * Audit events for Peer Mind (contract section 4a), queued in local_peermind_audit and delivered in order.
+ * Audit events for PeerMind (contract section 4a), queued in local_peermind_audit and delivered in order.
  *
- * A row is deleted only after Peer Mind answered `202`; failures keep it queued for the adhoc and scheduled
+ * A row is deleted only after PeerMind answered `202`; failures keep it queued for the adhoc and scheduled
  * senders, so events are never dropped.
  *
  * @package    local_peermind
- * @copyright  2026 Peer Mind maintainers
+ * @copyright  2026 PeerMind maintainers
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
 final class audit {
@@ -80,7 +80,7 @@ final class audit {
      *
      * @param peermind_client|null $client
      * @return int Number delivered.
-     * @throws peermind_exception When Peer Mind did not accept an event; it stays queued.
+     * @throws peermind_exception When PeerMind did not accept an event; it stays queued.
      */
     public static function flush(?peermind_client $client = null): int {
         global $DB;
@@ -120,7 +120,7 @@ final class audit {
     }
 
     /**
-     * Number of events not yet accepted by Peer Mind.
+     * Number of events not yet accepted by PeerMind.
      *
      * @return int
      */

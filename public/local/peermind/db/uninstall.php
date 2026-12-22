@@ -15,11 +15,11 @@
 // along with Moodle.  If not, see <http://www.gnu.org/licenses/>.
 
 /**
- * Uninstall hook: Peer Mind must accept the plugin_uninstalled audit event (and every queued event) before the
+ * Uninstall hook: PeerMind must accept the plugin_uninstalled audit event (and every queued event) before the
  * plugin and its queue are removed; otherwise uninstalling is refused so no event is lost.
  *
  * @package    local_peermind
- * @copyright  2026 Peer Mind maintainers
+ * @copyright  2026 PeerMind maintainers
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
 

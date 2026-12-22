@@ -17,12 +17,12 @@
 namespace local_peermind\ai;
 
 /**
- * The core AI provider instance form, limited to the Peer Mind Nextcloud provider.
+ * The core AI provider instance form, limited to the PeerMind Nextcloud provider.
  *
  * All fields, hooks and validation (name, provider fields, organization and user rate limits) come from core.
  *
  * @package    local_peermind
- * @copyright  2026 Peer Mind maintainers
+ * @copyright  2026 PeerMind maintainers
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
 class company_provider_form extends \core_ai\form\ai_provider_form {
@@ -39,7 +39,7 @@ class company_provider_form extends \core_ai\form\ai_provider_form {
     #[\Override]
     public function validation($data, $files) {
         $errors = parent::validation($data, $files);
-        // Parent limits are loaded by the page: false = no parent organization, null = Peer Mind could not answer.
+        // Parent limits are loaded by the page: false = no parent organization, null = PeerMind could not answer.
         $parent = $this->_customdata['parentlimits'] ?? null;
         if ($parent === null) {
             $errors['name'] = get_string('aiparentunavailable', 'local_peermind');

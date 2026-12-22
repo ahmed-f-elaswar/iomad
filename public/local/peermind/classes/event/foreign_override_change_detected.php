@@ -17,10 +17,10 @@
 namespace local_peermind\event;
 
 /**
- * An override for an accommodated user was changed, removed or created by someone other than Peer Mind.
+ * An override for an accommodated user was changed, removed or created by someone other than PeerMind.
  *
  * @package    local_peermind
- * @copyright  2026 Peer Mind maintainers
+ * @copyright  2026 PeerMind maintainers
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
 class foreign_override_change_detected extends \core\event\base {
@@ -37,6 +37,6 @@ class foreign_override_change_detected extends \core\event\base {
 
     #[\Override]
     public function get_description() {
-        return "Peer Mind detected a foreign change ({$this->other['reason']}) to the {$this->other['modname']} override of the user with id '{$this->relateduserid}' in course module '{$this->contextinstanceid}'.";
+        return "PeerMind detected a foreign change ({$this->other['reason']}) to the {$this->other['modname']} override of the user with id '{$this->relateduserid}' in course module '{$this->contextinstanceid}'.";
     }
 }

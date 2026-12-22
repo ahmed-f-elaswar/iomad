@@ -15,10 +15,10 @@
 // along with Moodle.  If not, see <http://www.gnu.org/licenses/>.
 
 /**
- * Web service functions called by Peer Mind with its service account.
+ * Web service functions called by PeerMind with its service account.
  *
  * @package    local_peermind
- * @copyright  2026 Peer Mind maintainers
+ * @copyright  2026 PeerMind maintainers
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
 
@@ -34,7 +34,7 @@ $functions = [
     ],
     'local_peermind_get_status' => [
         'classname' => \local_peermind\external\get_status::class,
-        'description' => 'Plugin version, configured Peer Mind origin and whether the read credential is configured.',
+        'description' => 'Plugin version, configured PeerMind origin and whether the read credential is configured.',
         'type' => 'read',
         'capabilities' => 'local/peermind:viewstatus',
     ],

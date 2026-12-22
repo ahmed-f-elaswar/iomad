@@ -20,7 +20,7 @@ namespace local_peermind\event;
  * A break-glass site administrator session was opened.
  *
  * @package    local_peermind
- * @copyright  2026 Peer Mind maintainers
+ * @copyright  2026 PeerMind maintainers
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
 class breakglass_opened extends \core\event\base {

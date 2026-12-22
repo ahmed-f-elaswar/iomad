@@ -23,16 +23,16 @@ use local_peermind\company;
 use local_peermind\peermind_client;
 
 /**
- * Per-organization AI provider instance: runs AI tasks through Peer Mind and the organization's Nextcloud account.
+ * Per-organization AI provider instance: runs AI tasks through PeerMind and the organization's Nextcloud account.
  *
  * Each instance belongs to one company (config `companyid`, set by the local_peermind organization AI page) and runs
  * only that company's requests. Core tries every enabled instance in order until one succeeds, so the instances of
  * other companies refuse, or return the owning instance's outcome once it has run (see abstract_processor::process()).
  * Sub-organizations are IOMAD child companies, limited by their parent organization's settings using the parent
- * relationship from Peer Mind. Images (contract section 4b) are stored as the requester's draft file.
+ * relationship from PeerMind. Images (contract section 4b) are stored as the requester's draft file.
  *
  * @package    aiprovider_peermind
- * @copyright  2026 Peer Mind maintainers
+ * @copyright  2026 PeerMind maintainers
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
 class provider extends \core_ai\provider {

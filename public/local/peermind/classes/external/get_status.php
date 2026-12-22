@@ -23,10 +23,10 @@ use core_external\external_value;
 use local_peermind\peermind_client;
 
 /**
- * Plugin status for Peer Mind (contract section 3). Never returns secret values.
+ * Plugin status for PeerMind (contract section 3). Never returns secret values.
  *
  * @package    local_peermind
- * @copyright  2026 Peer Mind maintainers
+ * @copyright  2026 PeerMind maintainers
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
 class get_status extends external_api {
@@ -63,7 +63,7 @@ class get_status extends external_api {
     public static function execute_returns(): external_single_structure {
         return new external_single_structure([
             'version' => new external_value(PARAM_INT, 'Plugin version'),
-            'peermindapiorigin' => new external_value(PARAM_RAW, 'Configured Peer Mind API origin, empty if unset'),
+            'peermindapiorigin' => new external_value(PARAM_RAW, 'Configured PeerMind API origin, empty if unset'),
             'credentialconfigured' => new external_value(PARAM_BOOL, 'Whether the read credential is configured'),
         ]);
     }

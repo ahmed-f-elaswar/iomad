@@ -21,11 +21,11 @@ use local_peermind\peermind_client;
 use local_peermind\peermind_exception;
 
 /**
- * Generate an image through Peer Mind (contract section 4b) and store it as the requesting user's draft file, with
+ * Generate an image through PeerMind (contract section 4b) and store it as the requesting user's draft file, with
  * the core AI watermark, exactly as core image generation does.
  *
  * @package    aiprovider_peermind
- * @copyright  2026 Peer Mind maintainers
+ * @copyright  2026 PeerMind maintainers
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
 class process_generate_image extends abstract_processor {

@@ -26,11 +26,11 @@ use local_peermind\task\sync_avatar;
 use local_peermind\task\withdraw_departed;
 
 /**
- * Event observers. Work that calls Peer Mind is queued as adhoc tasks so it can fail and retry
+ * Event observers. Work that calls PeerMind is queued as adhoc tasks so it can fail and retry
  * without blocking the page that triggered it.
  *
  * @package    local_peermind
- * @copyright  2026 Peer Mind maintainers
+ * @copyright  2026 PeerMind maintainers
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
 final class observer {

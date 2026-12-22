@@ -21,11 +21,11 @@ namespace local_peermind;
  * through {@see messaging_filter}, messaging (ISO-02).
  *
  * For the course list, runs the real function and removes courses owned by companies the caller does not belong to.
- * Courses owned by no company (IOMAD shared courses) are kept. Callers in no company (such as the Peer Mind service
+ * Courses owned by no company (IOMAD shared courses) are kept. Callers in no company (such as the PeerMind service
  * account) and site administrators are not filtered.
  *
  * @package    local_peermind
- * @copyright  2026 Peer Mind maintainers
+ * @copyright  2026 PeerMind maintainers
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
 final class webservice_filter {

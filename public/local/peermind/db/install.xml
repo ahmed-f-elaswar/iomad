@@ -4,7 +4,7 @@
     xsi:noNamespaceSchemaLocation="../../../lib/xmldb/xmldb.xsd"
 >
   <TABLES>
-    <TABLE NAME="local_peermind_override" COMMENT="Overrides and extensions written by Peer Mind, or blocked by foreign changes">
+    <TABLE NAME="local_peermind_override" COMMENT="Overrides and extensions written by PeerMind, or blocked by foreign changes">
       <FIELDS>
         <FIELD NAME="id" TYPE="int" LENGTH="10" NOTNULL="true" SEQUENCE="true"/>
         <FIELD NAME="userid" TYPE="int" LENGTH="10" NOTNULL="true" SEQUENCE="false"/>
@@ -82,7 +82,7 @@
         <KEY NAME="courseid" TYPE="foreign-unique" FIELDS="courseid" REFTABLE="course" REFFIELDS="id"/>
       </KEYS>
     </TABLE>
-    <TABLE NAME="local_peermind_audit" COMMENT="Audit events queued for Peer Mind; removed only after Peer Mind accepted them">
+    <TABLE NAME="local_peermind_audit" COMMENT="Audit events queued for PeerMind; removed only after PeerMind accepted them">
       <FIELDS>
         <FIELD NAME="id" TYPE="int" LENGTH="10" NOTNULL="true" SEQUENCE="true"/>
         <FIELD NAME="type" TYPE="char" LENGTH="40" NOTNULL="true" SEQUENCE="false"/>

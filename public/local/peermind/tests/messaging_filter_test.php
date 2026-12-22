@@ -23,7 +23,7 @@ use core_message\api;
  * Company boundary of the messaging web services, called through core's external-function pipeline.
  *
  * @package    local_peermind
- * @copyright  2026 Peer Mind maintainers
+ * @copyright  2026 PeerMind maintainers
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  * @covers     \local_peermind\messaging_filter
  * @covers     \local_peermind\webservice_filter

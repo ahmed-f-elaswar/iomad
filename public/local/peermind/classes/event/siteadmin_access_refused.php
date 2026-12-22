@@ -20,7 +20,7 @@ namespace local_peermind\event;
  * A site administrator was refused inside an organization.
  *
  * @package    local_peermind
- * @copyright  2026 Peer Mind maintainers
+ * @copyright  2026 PeerMind maintainers
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
 class siteadmin_access_refused extends \core\event\base {

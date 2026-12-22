@@ -23,10 +23,10 @@ use local_peermind\peermind_client;
 use local_peermind\peermind_exception;
 
 /**
- * Sends an AI action to Peer Mind (`POST /api/iomad/ai/tasks`) and maps its result or explicit error.
+ * Sends an AI action to PeerMind (`POST /api/iomad/ai/tasks`) and maps its result or explicit error.
  *
  * @package    aiprovider_peermind
- * @copyright  2026 Peer Mind maintainers
+ * @copyright  2026 PeerMind maintainers
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
 abstract class abstract_processor extends process_base {
@@ -84,7 +84,7 @@ abstract class abstract_processor extends process_base {
     }
 
     /**
-     * Run the task; Peer Mind failures are thrown as peermind_exception.
+     * Run the task; PeerMind failures are thrown as peermind_exception.
      *
      * @param peermind_client $client
      * @param provider $provider

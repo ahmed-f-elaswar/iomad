@@ -20,7 +20,7 @@ namespace local_peermind\task;
  * Deliver queued audit events now; failures are retried by Moodle's adhoc back-off and the scheduled sender.
  *
  * @package    local_peermind
- * @copyright  2026 Peer Mind maintainers
+ * @copyright  2026 PeerMind maintainers
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
 class send_audit_events extends \core\task\adhoc_task {

@@ -20,7 +20,7 @@ namespace local_peermind\task;
  * Fan out recalculation to every enrolled company member after a quiz or assignment changed.
  *
  * @package    local_peermind
- * @copyright  2026 Peer Mind maintainers
+ * @copyright  2026 PeerMind maintainers
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
 class recalculate_module extends \core\task\adhoc_task {

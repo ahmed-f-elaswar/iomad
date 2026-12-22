@@ -19,14 +19,14 @@ namespace local_peermind\ai;
 use local_peermind\company;
 
 /**
- * Per-company AI: each company owns at most one Peer Mind Nextcloud provider instance.
+ * Per-company AI: each company owns at most one PeerMind Nextcloud provider instance.
  *
  * Course AI switches and activity AI actions follow the company's effective settings: its own, narrowed by every parent
  * organization's. The plugin records what it switches off and later restores only values it forced that are still in
  * place, so teachers' edits are never overwritten.
  *
  * @package    local_peermind
- * @copyright  2026 Peer Mind maintainers
+ * @copyright  2026 PeerMind maintainers
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
 final class company_ai {
@@ -46,7 +46,7 @@ final class company_ai {
     }
 
     /**
-     * All Peer Mind provider instances of a company, enabled or not.
+     * All PeerMind provider instances of a company, enabled or not.
      *
      * @param int $companyid
      * @return \core_ai\provider[]
@@ -112,7 +112,7 @@ final class company_ai {
     }
 
     /**
-     * Enabled instances of any AI provider other than Peer Mind.
+     * Enabled instances of any AI provider other than PeerMind.
      *
      * @return \core_ai\provider[]
      */
@@ -124,7 +124,7 @@ final class company_ai {
 
     /**
      * Provider configuration that makes AI fail closed: enabled instances of other providers, and companies with more
-     * than one Peer Mind instance.
+     * than one PeerMind instance.
      *
      * @return string[] Messages for administrators.
      */
@@ -154,8 +154,8 @@ final class company_ai {
      *
      * @param int $companyid
      * @return array|null Limits (see narrowing), or null while the company's own AI is off.
-     * @throws \moodle_exception When they cannot be determined: a provider other than Peer Mind is enabled, the company
-     *     has more than one instance, or Peer Mind cannot confirm the parent organizations.
+     * @throws \moodle_exception When they cannot be determined: a provider other than PeerMind is enabled, the company
+     *     has more than one instance, or PeerMind cannot confirm the parent organizations.
      */
     public static function effective_limits(int $companyid): ?array {
         $instance = self::get_instance($companyid);

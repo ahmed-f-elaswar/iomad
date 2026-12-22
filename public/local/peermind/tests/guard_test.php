@@ -20,7 +20,7 @@ namespace local_peermind;
  * Organization guard, break-glass sessions and the course web-service filter.
  *
  * @package    local_peermind
- * @copyright  2026 Peer Mind maintainers
+ * @copyright  2026 PeerMind maintainers
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  * @covers     \local_peermind\guard
  * @covers     \local_peermind\breakglass
