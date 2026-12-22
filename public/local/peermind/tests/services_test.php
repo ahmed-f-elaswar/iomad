@@ -25,7 +25,7 @@ use local_peermind\external\recalculate_user_overrides;
  * Web services, profile links, avatar copy and organization AI course switches.
  *
  * @package    local_peermind
- * @copyright  2026 Peer Mind maintainers
+ * @copyright  2026 PeerMind maintainers
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  * @covers     \local_peermind\external\get_status
  * @covers     \local_peermind\external\recalculate_user_overrides
@@ -173,7 +173,7 @@ final class services_test extends \advanced_testcase {
         $this->assertFalse($DB->record_exists('quiz_overrides', ['quiz' => $quiz->id, 'userid' => $student->id]));
         $this->assertEquals(3, $DB->get_field('quiz_overrides', 'attempts', ['quiz' => $teacherquiz->id,
             'userid' => $student->id]), 'The teacher\'s own override is untouched');
-        $this->assertSame(0, $mock->count(), 'Peer Mind is not asked about a user outside the company');
+        $this->assertSame(0, $mock->count(), 'PeerMind is not asked about a user outside the company');
     }
 
     /**
@@ -650,7 +650,7 @@ final class services_test extends \advanced_testcase {
         ai\company_ai::sync_courses($childid);
         $this->assertEquals(0, $DB->get_field('course', 'enableaitools', ['id' => $course->id]),
             'The child\'s courses lose AI tools when the parent switches AI off');
-        $this->assertSame(0, $mock->count(), 'The parent relationship was read from Peer Mind each time');
+        $this->assertSame(0, $mock->count(), 'The parent relationship was read from PeerMind each time');
     }
 
     public function test_changes_of_a_parent_reach_its_child_organizations(): void {

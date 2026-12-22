@@ -19,11 +19,11 @@ namespace local_peermind\task;
 use local_peermind\accommodation\applier;
 
 /**
- * Recalculate one user's accommodation overrides. A Peer Mind failure or an activity that could not be written is
- * rethrown so the task is retried with Moodle's adhoc back-off; nothing is written while Peer Mind fails.
+ * Recalculate one user's accommodation overrides. A PeerMind failure or an activity that could not be written is
+ * rethrown so the task is retried with Moodle's adhoc back-off; nothing is written while PeerMind fails.
  *
  * @package    local_peermind
- * @copyright  2026 Peer Mind maintainers
+ * @copyright  2026 PeerMind maintainers
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
 class recalculate_user extends \core\task\adhoc_task {

@@ -25,7 +25,7 @@ use local_peermind\company;
  * tracking records are compared with the current memberships instead. Withdrawal failures are rethrown for a retry.
  *
  * @package    local_peermind
- * @copyright  2026 Peer Mind maintainers
+ * @copyright  2026 PeerMind maintainers
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
 class withdraw_departed extends \core\task\adhoc_task {

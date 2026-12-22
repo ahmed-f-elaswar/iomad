@@ -17,10 +17,10 @@
 namespace local_peermind\event;
 
 /**
- * A Peer Mind guard setting was changed.
+ * A PeerMind guard setting was changed.
  *
  * @package    local_peermind
- * @copyright  2026 Peer Mind maintainers
+ * @copyright  2026 PeerMind maintainers
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
 class guard_setting_changed extends \core\event\base {
@@ -37,6 +37,6 @@ class guard_setting_changed extends \core\event\base {
 
     #[\Override]
     public function get_description() {
-        return "The user with id '{$this->userid}' changed the Peer Mind guard setting '{$this->other['name']}' from '{$this->other['oldvalue']}' to '{$this->other['value']}'.";
+        return "The user with id '{$this->userid}' changed the PeerMind guard setting '{$this->other['name']}' from '{$this->other['oldvalue']}' to '{$this->other['value']}'.";
     }
 }

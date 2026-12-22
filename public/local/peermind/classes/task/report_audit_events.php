@@ -20,7 +20,7 @@ namespace local_peermind\task;
  * Scheduled safety net: keeps retrying queued audit events after adhoc retries are exhausted.
  *
  * @package    local_peermind
- * @copyright  2026 Peer Mind maintainers
+ * @copyright  2026 PeerMind maintainers
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
 class report_audit_events extends \core\task\scheduled_task {

@@ -23,7 +23,7 @@ use local_peermind\event\accommodation_sync_failed;
  * course). A successful recalculation clears only the records of the courses it recalculated.
  *
  * @package    local_peermind
- * @copyright  2026 Peer Mind maintainers
+ * @copyright  2026 PeerMind maintainers
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
 final class failures {
@@ -67,7 +67,7 @@ final class failures {
     }
 
     /**
-     * Clear failure records after a recalculation in which Peer Mind answered.
+     * Clear failure records after a recalculation in which PeerMind answered.
      *
      * @param int $userid
      * @param int $companyid

@@ -22,10 +22,10 @@ use GuzzleHttp\Psr7\Response;
 use local_peermind\accommodation\calculator;
 
 /**
- * Override calculation and the Peer Mind client contract.
+ * Override calculation and the PeerMind client contract.
  *
  * @package    local_peermind
- * @copyright  2026 Peer Mind maintainers
+ * @copyright  2026 PeerMind maintainers
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  * @covers     \local_peermind\accommodation\calculator
  * @covers     \local_peermind\peermind_client

@@ -23,10 +23,10 @@ use core_privacy\local\request\contextlist;
 use core_privacy\local\request\userlist;
 
 /**
- * Privacy provider: prompts leave IOMAD for Peer Mind; nothing is stored by this plugin.
+ * Privacy provider: prompts leave IOMAD for PeerMind; nothing is stored by this plugin.
  *
  * @package    aiprovider_peermind
- * @copyright  2026 Peer Mind maintainers
+ * @copyright  2026 PeerMind maintainers
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
 class provider implements

@@ -21,12 +21,12 @@ use GuzzleHttp\Exception\GuzzleException;
 use Psr\Http\Message\ResponseInterface;
 
 /**
- * Client for the Peer Mind `/api/iomad/` API (interface contract section 4).
+ * Client for the PeerMind `/api/iomad/` API (interface contract section 4).
  *
  * Every non-200 response, transport failure or unexpected shape raises a peermind_exception.
  *
  * @package    local_peermind
- * @copyright  2026 Peer Mind maintainers
+ * @copyright  2026 PeerMind maintainers
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
 class peermind_client {
@@ -43,7 +43,7 @@ class peermind_client {
     }
 
     /**
-     * Configured Peer Mind API origin without a trailing slash.
+     * Configured PeerMind API origin without a trailing slash.
      *
      * @return string
      */
@@ -76,7 +76,7 @@ class peermind_client {
     }
 
     /**
-     * Run an AI task through Peer Mind (and that organization's Nextcloud).
+     * Run an AI task through PeerMind (and that organization's Nextcloud).
      *
      * @param int $companyid
      * @param int $userid
@@ -100,7 +100,7 @@ class peermind_client {
     public const IMAGE_TYPES = ['image/png' => 'png', 'image/jpeg' => 'jpg', 'image/webp' => 'webp'];
 
     /**
-     * Generate an image through Peer Mind (contract section 4b).
+     * Generate an image through PeerMind (contract section 4b).
      *
      * @param int $companyid
      * @param int $userid

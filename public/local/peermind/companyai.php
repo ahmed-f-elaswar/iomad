@@ -18,7 +18,7 @@
  * The organization's own AI settings, for company managers (no site configuration capability needed).
  *
  * @package    local_peermind
- * @copyright  2026 Peer Mind maintainers
+ * @copyright  2026 PeerMind maintainers
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
 
@@ -53,7 +53,7 @@ $PAGE->set_heading(format_string($company->name));
 $manager = \core\di::get(\core_ai\manager::class);
 $instance = company_ai::get_instance($companyid);
 
-// Parent organization limits (contract 4a): false = no parent, null = Peer Mind could not answer (saving is refused).
+// Parent organization limits (contract 4a): false = no parent, null = PeerMind could not answer (saving is refused).
 $parentlimits = null;
 $parenterror = '';
 try {
@@ -106,7 +106,7 @@ if ($action !== '' && $instance) {
     $synchronise();
 }
 
-// Provider instance form (core form, Peer Mind provider only).
+// Provider instance form (core form, PeerMind provider only).
 $configs = ['aiprovider' => 'aiprovider_peermind'];
 if ($instance) {
     $configs = $instance->config + $configs;

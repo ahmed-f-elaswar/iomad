@@ -23,7 +23,7 @@ use GuzzleHttp\Exception\GuzzleException;
  * Nextcloud profile links and avatar copy, keyed only by the verified OIDC subject (the Nextcloud user ID).
  *
  * @package    local_peermind
- * @copyright  2026 Peer Mind maintainers
+ * @copyright  2026 PeerMind maintainers
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
 final class profile {
@@ -47,7 +47,7 @@ final class profile {
      * Whether a value is a Nextcloud origin that profile links and avatar copies may use.
      *
      * An absolute https URL with a host, an optional port and at most the root path, without credentials, query or
-     * fragment. Plain http is accepted only for 127.0.0.1, as in Peer Mind's local development setup.
+     * fragment. Plain http is accepted only for 127.0.0.1, as in PeerMind's local development setup.
      *
      * @param string $origin
      * @return bool

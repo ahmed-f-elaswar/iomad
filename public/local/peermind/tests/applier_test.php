@@ -25,7 +25,7 @@ use local_peermind\task\recalculate_user;
  * Applying accommodations to quizzes and assignments, observers and retry tasks.
  *
  * @package    local_peermind
- * @copyright  2026 Peer Mind maintainers
+ * @copyright  2026 PeerMind maintainers
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  * @covers     \local_peermind\accommodation\applier
  * @covers     \local_peermind\observer
@@ -73,7 +73,7 @@ final class applier_test extends \advanced_testcase {
     }
 
     /**
-     * Mock Peer Mind answering with the given approvals.
+     * Mock PeerMind answering with the given approvals.
      *
      * @param array ...$responses Approval lists or Response objects, one per request.
      */
@@ -244,7 +244,7 @@ final class applier_test extends \advanced_testcase {
         (new \mod_quiz\local\override_manager($teacherquiz, \context_module::instance($teacherquiz->cmid)))
             ->save_override(['userid' => $this->student->id, 'attempts' => 2]);
 
-        // The student leaves the company; Peer Mind is not asked (no response is queued).
+        // The student leaves the company; PeerMind is not asked (no response is queued).
         $DB->delete_records('local_iomad_company_users', ['userid' => $this->student->id, 'companyid' => $this->companyid]);
         ['mock' => $mock] = $this->get_mocked_http_client();
         $results = $applier->recalculate_user((int) $this->student->id, $this->companyid);
@@ -277,7 +277,7 @@ final class applier_test extends \advanced_testcase {
         $this->assertFalse($this->override($this->quiz));
         $this->assertSame(0, $this->extension());
 
-        // Unsuspended: recalculated from Peer Mind again.
+        // Unsuspended: recalculated from PeerMind again.
         \local_iomad\company_user::unsuspend((int) $this->student->id, $this->companyid);
         \block_iomad_company_admin\event\company_user_unsuspended::create(['context' => $context,
             'objectid' => $this->student->id, 'userid' => get_admin()->id, 'other' => $other])->trigger();

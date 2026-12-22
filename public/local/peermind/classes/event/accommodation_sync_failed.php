@@ -17,10 +17,10 @@
 namespace local_peermind\event;
 
 /**
- * Peer Mind accommodations could not be applied; existing overrides were left untouched.
+ * PeerMind accommodations could not be applied; existing overrides were left untouched.
  *
  * @package    local_peermind
- * @copyright  2026 Peer Mind maintainers
+ * @copyright  2026 PeerMind maintainers
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
 class accommodation_sync_failed extends \core\event\base {
@@ -38,7 +38,7 @@ class accommodation_sync_failed extends \core\event\base {
     #[\Override]
     public function get_description() {
         $scope = empty($this->other['courseid']) ? 'every course' : "course '{$this->other['courseid']}'";
-        return "Recalculating Peer Mind accommodations for the user with id '{$this->relateduserid}' in company " .
+        return "Recalculating PeerMind accommodations for the user with id '{$this->relateduserid}' in company " .
             "'{$this->other['companyid']}' ($scope) failed: {$this->other['errorcode']}.";
     }
 }

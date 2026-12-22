@@ -21,14 +21,14 @@
  * company manager role; never grant it by editing roles by hand.
  *
  * @package    local_peermind
- * @copyright  2026 Peer Mind maintainers
+ * @copyright  2026 PeerMind maintainers
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
 
 defined('MOODLE_INTERNAL') || die();
 
 $capabilities = [
-    // Peer Mind service account: recalculate accommodation-derived overrides.
+    // PeerMind service account: recalculate accommodation-derived overrides.
     'local/peermind:recalculateoverrides' => [
         'riskbitmask' => RISK_DATALOSS,
         'captype' => 'write',

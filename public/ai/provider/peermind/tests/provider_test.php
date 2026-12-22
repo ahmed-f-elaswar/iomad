@@ -23,7 +23,7 @@ use GuzzleHttp\Psr7\Response;
  * Per-organization provider instances.
  *
  * @package    aiprovider_peermind
- * @copyright  2026 Peer Mind maintainers
+ * @copyright  2026 PeerMind maintainers
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  * @covers     \aiprovider_peermind\provider
  * @covers     \aiprovider_peermind\abstract_processor
@@ -104,7 +104,7 @@ final class provider_test extends \advanced_testcase {
 
         $this->assertTrue($response->get_success());
         $this->assertSame('Plants turn light into sugar.', $response->get_response_data()['generatedcontent']);
-        $this->assertCount(2, $history, 'Only the requesting company\'s instance calls Peer Mind');
+        $this->assertCount(2, $history, 'Only the requesting company\'s instance calls PeerMind');
         $this->assertSame('https://peermind.example/api/iomad/companies/' . $this->companyb . '/ai-limits',
             (string) $history[0]['request']->getUri());
         $request = $history[1]['request'];
@@ -148,7 +148,7 @@ final class provider_test extends \advanced_testcase {
     }
 
     /**
-     * Make company B a sub-organization of company A, in IOMAD and in the mocked Peer Mind for each listed request.
+     * Make company B a sub-organization of company A, in IOMAD and in the mocked PeerMind for each listed request.
      *
      * @param \GuzzleHttp\Handler\MockHandler $mock
      * @param array ...$extra Responses after the relationship lookups.
@@ -182,7 +182,7 @@ final class provider_test extends \advanced_testcase {
         $this->assertTrue($this->manager->process_action($this->action())->get_success());
         $this->child_of_a($mock);
         $this->assertSame(429, $this->manager->process_action($this->action())->get_errorcode());
-        $this->assertSame(0, $mock->count(), 'Every request was checked against Peer Mind');
+        $this->assertSame(0, $mock->count(), 'Every request was checked against PeerMind');
     }
 
     public function test_child_of_a_parent_without_ai_gets_nothing(): void {
@@ -344,12 +344,12 @@ final class provider_test extends \advanced_testcase {
         $this->assertSame(403, $response->get_errorcode());
         $this->assertCount(2, $history);
         $this->assertSame($this->companya, json_decode((string) $history[1]['request']->getBody(), true)['iomadCompanyId'],
-            'Routed through the organization owning the category, where Peer Mind checks membership');
+            'Routed through the organization owning the category, where PeerMind checks membership');
 
         $refused = $this->manager->process_action(new generate_text(contextid: \context_coursecat::instance($unowned->id)->id,
             userid: (int) $this->user->id, prompttext: 'x'));
         $this->assertSame(403, $refused->get_errorcode());
-        $this->assertCount(2, $history, 'A category no organization owns is refused without calling Peer Mind');
+        $this->assertCount(2, $history, 'A category no organization owns is refused without calling PeerMind');
     }
 
     public function test_owning_instance_outcome_is_returned_and_usage_counts_it_once(): void {
@@ -366,7 +366,7 @@ final class provider_test extends \advanced_testcase {
         $failed = $this->manager->process_action($this->action());
         $this->assertFalse($failed->get_success());
         $this->assertSame(503, $failed->get_errorcode(), 'The owning instance\'s failure, not a later instance\'s refusal');
-        $this->assertCount(2, $history, 'Only the owning instance called Peer Mind');
+        $this->assertCount(2, $history, 'Only the owning instance called PeerMind');
         $this->assertTrue($this->manager->process_action($this->action())->get_success());
 
         $this->assertSame(5, $DB->count_records('ai_action_register'), 'Core records every instance it tried');
@@ -420,11 +420,11 @@ final class provider_test extends \advanced_testcase {
 
         try {
             $this->manager->process_action($this->action());
-            $this->fail('Expected Peer Mind to fail closed');
+            $this->fail('Expected PeerMind to fail closed');
         } catch (\moodle_exception $e) {
             $this->assertSame('error:foreignprovider', $e->errorcode);
         }
-        $this->assertSame([], $history, 'Neither Peer Mind nor the other provider received the request');
+        $this->assertSame([], $history, 'Neither PeerMind nor the other provider received the request');
         $this->assertSame([get_string('aiforeignprovider', 'local_peermind', 'Direct OpenAI')],
             \local_peermind\ai\company_ai::provider_problems());
 
@@ -452,7 +452,7 @@ final class provider_test extends \advanced_testcase {
             $this->assertFalse($response->get_success(), "Request {$attempt}");
             $this->assertSame(409, $response->get_errorcode(), "Request {$attempt}");
         }
-        $this->assertSame([], $history, 'No prompt reached Peer Mind');
+        $this->assertSame([], $history, 'No prompt reached PeerMind');
         $this->assertSame([get_string('aiduplicateinstances', 'local_peermind', $this->companyb)],
             \local_peermind\ai\company_ai::provider_problems());
     }
@@ -461,14 +461,14 @@ final class provider_test extends \advanced_testcase {
         global $DB;
         $this->instance($this->companyb);
 
-        // Peer Mind reports company A as the parent, but in IOMAD company B has none.
+        // PeerMind reports company A as the parent, but in IOMAD company B has none.
         $history = [];
         ['mock' => $mock] = $this->get_mocked_http_client($history);
         $mock->append($this->ai_limits_response($this->companyb, $this->companya), $this->ai_limits_response($this->companya));
         $this->assertSame(503, $this->manager->process_action($this->action())->get_errorcode());
         $this->assertCount(1, $history, 'Refused at the first disagreement');
 
-        // IOMAD has company A as the parent, but Peer Mind reports none.
+        // IOMAD has company A as the parent, but PeerMind reports none.
         $DB->set_field('local_iomad_companies', 'parentid', $this->companya, ['id' => $this->companyb]);
         $history = [];
         ['mock' => $mock] = $this->get_mocked_http_client($history);

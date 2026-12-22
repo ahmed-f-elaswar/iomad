@@ -28,12 +28,12 @@ use core_privacy\local\request\writer;
  * Privacy provider.
  *
  * Override tracking is stored in module contexts; failure records, break-glass sessions and queued audit events in the
- * system context. Queued audit events are anonymised rather than deleted, so they still reach Peer Mind.
+ * system context. Queued audit events are anonymised rather than deleted, so they still reach PeerMind.
  * Deleting tracking records does not delete the quiz overrides or assignment extensions themselves; those belong to
  * mod_quiz and mod_assign and are handled by their providers.
  *
  * @package    local_peermind
- * @copyright  2026 Peer Mind maintainers
+ * @copyright  2026 PeerMind maintainers
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
 class provider implements

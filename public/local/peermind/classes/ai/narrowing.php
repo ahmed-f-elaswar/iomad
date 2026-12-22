@@ -22,16 +22,16 @@ use local_peermind\peermind_client;
 /**
  * "A child organization may only narrow its parent" for organization AI (contract section 4a).
  *
- * Sub-organizations map to IOMAD child companies. Peer Mind supplies the parent relationship
+ * Sub-organizations map to IOMAD child companies. PeerMind supplies the parent relationship
  * (`GET /api/iomad/companies/{id}/ai-limits`), which must match IOMAD's own `parentid`. The parent's limits are read
- * from the parent company's own Peer Mind provider instance here, and narrowed again by its own parent. Any failure or
+ * from the parent company's own PeerMind provider instance here, and narrowed again by its own parent. Any failure or
  * disagreement is explicit; nothing is assumed.
  *
  * Limits are arrays `['actions' => string[], 'userratelimit' => ?int, 'companyratelimit' => ?int]`; a null rate
  * limit means "no limit", an empty action list means "nothing allowed".
  *
  * @package    local_peermind
- * @copyright  2026 Peer Mind maintainers
+ * @copyright  2026 PeerMind maintainers
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
 final class narrowing {
@@ -81,7 +81,7 @@ final class narrowing {
      * @param peermind_client|null $client
      * @param int[] $seen Companies already visited.
      * @return array|false
-     * @throws \moodle_exception When Peer Mind cannot answer, the hierarchy is inconsistent, or a parent's own settings
+     * @throws \moodle_exception When PeerMind cannot answer, the hierarchy is inconsistent, or a parent's own settings
      *     are ambiguous.
      */
     public static function parent_limits(int $companyid, ?peermind_client $client = null, array $seen = []): array|false {

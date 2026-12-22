@@ -17,10 +17,10 @@
 namespace local_peermind;
 
 /**
- * An explicit failure talking to Peer Mind. Callers must not substitute values.
+ * An explicit failure talking to PeerMind. Callers must not substitute values.
  *
  * @package    local_peermind
- * @copyright  2026 Peer Mind maintainers
+ * @copyright  2026 PeerMind maintainers
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
 class peermind_exception extends \moodle_exception {

@@ -24,13 +24,13 @@ use local_peermind\peermind_exception;
 use moodle_exception;
 
 /**
- * Applies Peer Mind accommodations as IOMAD quiz overrides and assignment extensions.
+ * Applies PeerMind accommodations as IOMAD quiz overrides and assignment extensions.
  *
  * The plugin owns only overrides it wrote (tracked in local_peermind_override). Overrides changed or created
  * by anyone else are reported and never overwritten.
  *
  * @package    local_peermind
- * @copyright  2026 Peer Mind maintainers
+ * @copyright  2026 PeerMind maintainers
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
 class applier {
@@ -67,13 +67,13 @@ class applier {
      * Recalculate one user's overrides in one company.
      *
      * A user who is no longer a current member of the company (unassigned or suspended there) has no accommodation in
-     * it: Peer Mind is not asked and only the plugin's own overrides are withdrawn (see withdraw_user()).
+     * it: PeerMind is not asked and only the plugin's own overrides are withdrawn (see withdraw_user()).
      *
      * @param int $userid
      * @param int $companyid
      * @param int|null $courseid Limit to one course.
      * @return array[] Per-activity results: cmid, modname, outcome, message.
-     * @throws peermind_exception When Peer Mind cannot provide the accommodations; nothing is written then.
+     * @throws peermind_exception When PeerMind cannot provide the accommodations; nothing is written then.
      */
     public function recalculate_user(int $userid, int $companyid, ?int $courseid = null): array {
         global $CFG;
@@ -119,7 +119,7 @@ class applier {
      * Withdraw the plugin's own overrides of a user who is no longer a current member of a company.
      *
      * Overrides and extensions the plugin wrote and nobody changed are removed; changed ones are reported as conflicts
-     * and kept. Other overrides are never touched, and Peer Mind is not asked.
+     * and kept. Other overrides are never touched, and PeerMind is not asked.
      *
      * @param int $userid
      * @param int $companyid
@@ -170,7 +170,7 @@ class applier {
     }
 
     /**
-     * Keep the failure records in line with a recalculation that got an answer from Peer Mind: one record per course
+     * Keep the failure records in line with a recalculation that got an answer from PeerMind: one record per course
      * with failed activities. A recalculation of every course clears the user's other records in the company; one of a
      * single course clears only that course's record, so failures elsewhere stay visible.
      *
@@ -334,7 +334,7 @@ class applier {
     /**
      * Save an assignment extension, failing explicitly when IOMAD refuses it.
      *
-     * Core requires mod/assign:grantextension of the account running the recalculation (the Peer Mind service account
+     * Core requires mod/assign:grantextension of the account running the recalculation (the PeerMind service account
      * for the web service); it is checked first so that its absence is reported as such.
      *
      * @param \assign $assign

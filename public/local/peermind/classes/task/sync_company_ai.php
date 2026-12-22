@@ -20,7 +20,7 @@ namespace local_peermind\task;
  * Keep course AI switches and activity AI actions in line with each organization's AI settings.
  *
  * @package    local_peermind
- * @copyright  2026 Peer Mind maintainers
+ * @copyright  2026 PeerMind maintainers
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
 class sync_company_ai extends \core\task\scheduled_task {

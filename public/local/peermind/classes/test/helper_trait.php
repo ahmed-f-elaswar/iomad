@@ -22,12 +22,12 @@ use GuzzleHttp\Psr7\Response;
  * Test fixtures shared by local_peermind and aiprovider_peermind tests.
  *
  * @package    local_peermind
- * @copyright  2026 Peer Mind maintainers
+ * @copyright  2026 PeerMind maintainers
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
 trait helper_trait {
     /**
-     * Configure the Peer Mind and Nextcloud connection.
+     * Configure the PeerMind and Nextcloud connection.
      */
     protected function configure_peermind(): void {
         set_config('peermindapiorigin', 'https://peermind.example', 'local_peermind');

@@ -27,12 +27,12 @@ use local_peermind\task\recalculate_user;
 /**
  * Recalculate accommodation-derived overrides for one user in one company (contract section 3).
  *
- * A Peer Mind failure is returned as an exception; no override is written in that case. Activities that could not be
+ * A PeerMind failure is returned as an exception; no override is written in that case. Activities that could not be
  * written are reported as `failed` and retried in the background with the calling account's authority. For a user who
  * is no longer a current member of the company, only the plugin's own unchanged overrides are withdrawn.
  *
  * @package    local_peermind
- * @copyright  2026 Peer Mind maintainers
+ * @copyright  2026 PeerMind maintainers
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
 class recalculate_user_overrides extends external_api {
