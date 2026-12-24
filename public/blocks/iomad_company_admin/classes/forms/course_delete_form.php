@@ -30,6 +30,7 @@ use core_form\dynamic_form;
 use html_writer;
 use local_iomad\custom_context\context_company;
 use local_iomad\{company, iomad};
+use moodle_exception;
 use moodle_url;
 
 /**
@@ -103,6 +104,8 @@ class course_delete_form extends dynamic_form {
         if (!$DB->get_record('course', ['id' => $data->courseid])) {
             throw new moodle_exception('invalidcourse');
         }
+        self::require_deletable_company_course((int) $data->companyid, (int) $data->courseid,
+            $this->get_context_for_dynamic_submission());
 
         // Sanity check.
         if (empty($data->destroy)) {
@@ -165,10 +168,44 @@ class course_delete_form extends dynamic_form {
                 '',
                 $returnurl->out(),
                 get_string(
-                    'block/iomad_company_admin:deletecourses',
+                    'iomad_company_admin:deletecourses',
                     'block_iomad_company_admin'
                 )
             );
+        }
+        self::require_deletable_company_course($this->optional_param('companyid', 0, PARAM_INT),
+            $this->optional_param('courseid', 0, PARAM_INT), $context);
+    }
+
+    /**
+     * Refuses a course that the company may not delete.
+     *
+     * company::delete_course() and company::remove_course() never check that the course belongs to the
+     * company, so the deletecourses capability in one company would otherwise reach any other company's
+     * course. Holders of deleteallcourses keep the native behaviour; anyone else may delete only an
+     * unshared course that is assigned to the selected company and to no other company.
+     *
+     * @param int $companyid
+     * @param int $courseid
+     * @param context $context the selected company's context
+     * @return void
+     * @throws moodle_exception
+     */
+    protected static function require_deletable_company_course(int $companyid, int $courseid, context $context): void {
+        global $DB;
+
+        if (iomad::has_capability('block/iomad_company_admin:deleteallcourses', $context)) {
+            return;
+        }
+        $shared = $DB->get_field('local_iomad_courses', 'shared', ['courseid' => $courseid]);
+        if ($shared === false || (int) $shared !== 0 ||
+            !$DB->record_exists('local_iomad_company_courses', ['companyid' => $companyid, 'courseid' => $courseid]) ||
+            $DB->record_exists_select(
+                'local_iomad_company_courses',
+                'courseid = :courseid AND companyid <> :companyid',
+                ['courseid' => $courseid, 'companyid' => $companyid]
+            )) {
+            throw new moodle_exception('invalidcourseid');
         }
     }
 
