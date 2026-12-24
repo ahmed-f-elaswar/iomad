@@ -26,6 +26,7 @@
 namespace block_iomad_company_admin\forms;
 
 use context;
+use context_course;
 use core_form\dynamic_form;
 use html_writer;
 use local_iomad\custom_context\context_company;
@@ -49,14 +50,20 @@ class course_delete_form extends dynamic_form {
      * @return void
      */
     public function definition() {
+        global $DB;
 
         // Set up the form.
         $mform = $this->_form;
 
         // Form parameters.
-        $coursename = $this->optional_param('courseid', 0, PARAM_INT);
+        $courseid = $this->optional_param('courseid', 0, PARAM_INT);
         $companyid = $this->optional_param('companyid', 0, PARAM_INT);
         $companycontext = context_company::instance($companyid);
+
+        // The confirmation names the course (it showed the course ID). The form is defined only after
+        // check_access_for_dynamic_submission() has accepted the course.
+        $coursename = format_string($DB->get_field('course', 'fullname', ['id' => $courseid], MUST_EXIST), true,
+            ['context' => context_course::instance($courseid)]);
 
         // Course ID.
         $mform->addElement('hidden', 'courseid');

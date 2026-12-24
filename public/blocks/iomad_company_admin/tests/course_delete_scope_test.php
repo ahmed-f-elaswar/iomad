@@ -149,4 +149,19 @@ final class course_delete_scope_test extends advanced_testcase {
         $this->assertFalse($DB->record_exists('course', ['id' => $courseb->id]));
         $this->assertFalse($DB->record_exists('local_iomad_company_courses', ['courseid' => $courseb->id]));
     }
+
+    public function test_the_confirmation_names_the_course(): void {
+        global $DB;
+        $courseb = $this->company_course($this->companyb, 'named');
+        assign_capability('block/iomad_company_admin:deletecourses', CAP_ALLOW, $this->managerroleid,
+            context_company::instance((int) $this->companyb->id)->id);
+        $this->setUser($this->managerb);
+
+        // The modal loads the form without submitting it.
+        $result = dynamic_form::execute(course_delete_form::class,
+            http_build_query(['companyid' => $this->companyb->id, 'courseid' => $courseb->id], '', '&'));
+        $this->assertFalse($result['submitted']);
+        $this->assertStringContainsString('delete course Delete course named?', $result['html']);
+        $this->assertTrue($DB->record_exists('course', ['id' => $courseb->id]));
+    }
 }
