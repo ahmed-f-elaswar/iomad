@@ -74,3 +74,13 @@ function local_peermind_myprofile_navigation(\core_user\output\myprofile\tree $t
 function local_peermind_override_webservice_execution($externalfunctioninfo, $params) {
     return \local_peermind\webservice_filter::execute($externalfunctioninfo, $params);
 }
+
+/**
+ * Status checks: whether IOMAD's company-manager roles and turned-off features still match PeerMind's recorded
+ * configuration.
+ *
+ * @return \core\check\check[]
+ */
+function local_peermind_status_checks(): array {
+    return [new \local_peermind\check\iomadconfiguration()];
+}

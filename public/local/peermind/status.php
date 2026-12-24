@@ -15,7 +15,8 @@
 // along with Moodle.  If not, see <http://www.gnu.org/licenses/>.
 
 /**
- * Failed accommodation recalculations and override conflicts (identifiers only, no learning data).
+ * PeerMind plugin status: the connection, the recorded IOMAD role and feature configuration, failed accommodation
+ * recalculations and override conflicts (identifiers only, no learning data).
  *
  * @package    local_peermind
  * @copyright  2026 PeerMind maintainers
@@ -41,6 +42,12 @@ echo $OUTPUT->notification(get_string('status_auditpending', 'local_peermind') .
 foreach (\local_peermind\ai\company_ai::provider_problems() as $problem) {
     echo $OUTPUT->notification($problem, 'error');
 }
+
+echo $OUTPUT->heading(get_string('checkiomadconfiguration', 'local_peermind'), 3);
+$configuration = (new \local_peermind\check\iomadconfiguration())->get_result();
+$levels = [\core\check\result::OK => 'success', \core\check\result::WARNING => 'warning'];
+echo $OUTPUT->notification($configuration->get_summary(), $levels[$configuration->get_status()] ?? 'error');
+echo $configuration->get_details();
 
 echo $OUTPUT->heading(get_string('status_failures', 'local_peermind'), 3);
 $failures = $DB->get_records('local_peermind_sync', null, 'timemodified DESC', '*', 0, 200);
