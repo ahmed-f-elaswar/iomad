@@ -975,10 +975,8 @@ class iomad_courses_table extends table_sql {
                     );
                 }
 
-                // Handle course clone action.
-                if (iomad::has_capability('block/iomad_company_admin:createcourse', context_system::instance()) ||
-                    ($companycreatedcourse &&
-                     iomad::has_capability('block/iomad_company_admin:createcourse', $companycontext))) {
+                // Handle course clone action (course_copy_form needs createcourse in the system context).
+                if (iomad::has_capability('block/iomad_company_admin:createcourse', context_system::instance())) {
                     $linkurl = "/blocks/iomad_company_admin/iomad_courses_form.php";
                     $linkparams = $params;
                     if (!empty($params['coursesearchtext'])) {

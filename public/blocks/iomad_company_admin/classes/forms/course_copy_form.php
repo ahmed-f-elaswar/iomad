@@ -229,22 +229,9 @@ class course_copy_form extends dynamic_form {
         }
 
         // Check permissions.
+        self::require_site_course_creator();
         $companycontext = context_company::instance($data->companyid);
         $systemcontext = context_system::instance();
-        if (!iomad::has_capability('block/iomad_company_admin:createcourse', context_system::instance()) &&
-            !($data->companycreatedcourse &&
-              iomad::has_capability('block/iomad_company_admin:createcourse', $companycontext))) {
-            $returnurl = new moodle_url($CFG->wwwroot . '/blocks/iomad_company_admin/iomad_courses_form.php');
-            throw new moodle_exception(
-                'nopermissions',
-                '',
-                $returnurl->out(),
-                get_string(
-                    'block/iomad_company_admin:createcourse',
-                    'block_iomad_company_admin'
-                )
-            );
-        }
 
         // Do we need to temporarily give the user the manager role on that course?
         $tempassigned = false;
@@ -317,22 +304,30 @@ error_log("ASSIGNING ROLE $managerrole->id to USER ID $USER->id IN COURSE ID $da
      * @throws moodle_exception
      */
     protected function check_access_for_dynamic_submission(): void {
+        self::require_site_course_creator();
+    }
+
+    /**
+     * Refuses anyone without createcourse in the system context.
+     *
+     * The copy takes the source course, the target category and whether the company created the course from
+     * the request, and for a company-level holder of createcourse it assigns the site manager role in the
+     * source course for the duration of the copy. A company-level holder may therefore create courses in its
+     * company but copy none.
+     *
+     * @return void
+     * @throws moodle_exception
+     */
+    protected static function require_site_course_creator(): void {
         global $CFG;
 
-        $context = $this->get_context_for_dynamic_submission();
-        $companycreatedcourse = $this->optional_param('companycreatedcourse', 0, PARAM_INT);
-        if (!iomad::has_capability('block/iomad_company_admin:createcourse', context_system::instance()) &&
-            !($companycreatedcourse &&
-              iomad::has_capability('block/iomad_company_admin:createcourse', $context))) {
+        if (!iomad::has_capability('block/iomad_company_admin:createcourse', context_system::instance())) {
             $returnurl = new moodle_url($CFG->wwwroot . '/blocks/iomad_company_admin/iomad_courses_form.php');
             throw new moodle_exception(
                 'nopermissions',
                 '',
                 $returnurl->out(),
-                get_string(
-                    'block/iomad_company_admin:createcourse',
-                    'block_iomad_company_admin'
-                ) . "COMPANY CREATED COURSE = $companycreatedcourse"
+                get_string('iomad_company_admin:createcourse', 'block_iomad_company_admin')
             );
         }
     }
