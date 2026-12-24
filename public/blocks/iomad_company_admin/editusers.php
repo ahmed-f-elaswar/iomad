@@ -96,9 +96,19 @@ if ($edit != -1) {
     $USER->editing = $edit;
 }
 
-// Are we editing?
-if (!iomad::has_capability('block/iomad_company_admin:editusers', $companycontext) &&
-    !iomad::has_capability('block/iomad_company_admin:editallusers', $companycontext)) {
+// Are we editing? Editing mode shows the user actions: editing, suspending and deleting users each have their
+// own capability.
+$editingcapabilities = [
+    'block/iomad_company_admin:editusers',
+    'block/iomad_company_admin:editallusers',
+    'block/iomad_company_admin:suspenduser',
+    'block/iomad_company_admin:deleteuser',
+];
+$canedituserlist = false;
+foreach ($editingcapabilities as $editingcapability) {
+    $canedituserlist = $canedituserlist || iomad::has_capability($editingcapability, $companycontext);
+}
+if (!$canedituserlist) {
     $USER->editing = false;
 }
 
@@ -113,7 +123,7 @@ $PAGE->set_context($companycontext);
 $PAGE->set_url($linkurl);
 $PAGE->set_pagelayout('base');
 $PAGE->set_title($linktext);
-$PAGE->set_other_editing_capability('block/iomad_company_admin:editusers');
+$PAGE->set_other_editing_capability($editingcapabilities);
 
 // Get output renderer.
 $output = $PAGE->get_renderer('block_iomad_company_admin');
@@ -393,9 +403,17 @@ if ($edit != 1) {
     $columns[] = "lastaccess";
 }
 
-// Can we see the controls?
-if (iomad::has_capability('block/iomad_company_admin:editusers', $companycontext) ||
-    iomad::has_capability('block/iomad_company_admin:editallusers', $companycontext)) {
+// Can we see the controls? Each action in the column checks its own capability.
+$actioncapabilities = array_merge($editingcapabilities, [
+    'block/iomad_company_admin:company_course_users',
+    'block/iomad_company_admin:company_license_users',
+    'local/report_users:view',
+]);
+$canseeactions = false;
+foreach ($actioncapabilities as $actioncapability) {
+    $canseeactions = $canseeactions || iomad::has_capability($actioncapability, $companycontext);
+}
+if ($canseeactions) {
         $headers[] = '';
         $columns[] = 'actions';
 }

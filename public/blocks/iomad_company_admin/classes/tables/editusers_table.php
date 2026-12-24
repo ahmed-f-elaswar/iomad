@@ -401,59 +401,57 @@ class editusers_table extends table_sql {
             }
 
             if ($row->id != $USER->id) {
-                if ((iomad::has_capability('block/iomad_company_admin:editusers', $companycontext)
-                     || iomad::has_capability('block/iomad_company_admin:editallusers', $companycontext))) {
-                    if ($DB->get_records_select(
-                        'local_iomad_company_users',
-                        "companyid = :company
-                         AND managertype <> 0
-                         AND userid = :userid",
-                        ['company' => $companyid,
-                         'userid' => $row->id])
-                    && !iomad::has_capability('block/iomad_company_admin:editmanagers', $companycontext)) {
-                        $canedit = false;
-                    } else {
-                        if (iomad::has_capability('block/iomad_company_admin:deleteuser', $companycontext)) {
-                            $actions['delete'] = new action_menu_link_secondary(
-                                $ajaxurl,
-                                null,
-                                get_string('delete'),
-                                [
-                                    'data-action' => 'show-deleteuserprompt',
-                                    'data-username' => fullname(
-                                        $row,
-                                        has_capability('moodle/site:viewfullnames', $this->get_context())
-                                    ),
-                                    'data-userid' => $row->id,
-                                    'data-companyid' => $companyid,
-                                ]
-                            );
+                // Deleting and suspending each check their own capability, also without editusers.
+                if ($DB->get_records_select(
+                    'local_iomad_company_users',
+                    "companyid = :company
+                     AND managertype <> 0
+                     AND userid = :userid",
+                    ['company' => $companyid,
+                     'userid' => $row->id])
+                && !iomad::has_capability('block/iomad_company_admin:editmanagers', $companycontext)) {
+                    $canedit = false;
+                } else {
+                    if (iomad::has_capability('block/iomad_company_admin:deleteuser', $companycontext)) {
+                        $actions['delete'] = new action_menu_link_secondary(
+                            $ajaxurl,
+                            null,
+                            get_string('delete'),
+                            [
+                                'data-action' => 'show-deleteuserprompt',
+                                'data-username' => fullname(
+                                    $row,
+                                    has_capability('moodle/site:viewfullnames', $this->get_context())
+                                ),
+                                'data-userid' => $row->id,
+                                'data-companyid' => $companyid,
+                            ]
+                        );
+                    }
+                    if (iomad::has_capability('block/iomad_company_admin:suspenduser', $companycontext)) {
+                        if (!empty($row->suspended) ||
+                            !empty($row->companysuspended)) {
+                            $actionstring = get_string('unsuspend', 'block_iomad_company_admin');
+                            $suspended = true;
+                        } else {
+                            $actionstring = get_string('suspend', 'block_iomad_company_admin');
+                            $suspended = false;
                         }
-                        if (iomad::has_capability('block/iomad_company_admin:suspenduser', $companycontext)) {
-                            if (!empty($row->suspended) ||
-                                !empty($row->companysuspended)) {
-                                $actionstring = get_string('unsuspend', 'block_iomad_company_admin');
-                                $suspended = true;
-                            } else {
-                                $actionstring = get_string('suspend', 'block_iomad_company_admin');
-                                $suspended = false;
-                            }
-                            $actions['unsuspend'] = new action_menu_link_secondary(
-                                $ajaxurl,
-                                null,
-                                $actionstring,
-                                [
-                                    'data-action' => 'show-suspenduserprompt',
-                                    'data-username' => fullname(
-                                        $row,
-                                        has_capability('moodle/site:viewfullnames', $this->get_context())
-                                    ),
-                                    'data-userid' => $row->id,
-                                    'data-suspended' => $suspended,
-                                    'data-companyid' => $companyid,
-                                ]
-                            );
-                        }
+                        $actions['unsuspend'] = new action_menu_link_secondary(
+                            $ajaxurl,
+                            null,
+                            $actionstring,
+                            [
+                                'data-action' => 'show-suspenduserprompt',
+                                'data-username' => fullname(
+                                    $row,
+                                    has_capability('moodle/site:viewfullnames', $this->get_context())
+                                ),
+                                'data-userid' => $row->id,
+                                'data-suspended' => $suspended,
+                                'data-companyid' => $companyid,
+                            ]
+                        );
                     }
                 }
             }
