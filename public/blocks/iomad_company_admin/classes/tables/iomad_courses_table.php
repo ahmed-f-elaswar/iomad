@@ -974,109 +974,110 @@ class iomad_courses_table extends table_sql {
                         ]
                     );
                 }
-
-                // Handle course clone action (course_copy_form needs createcourse in the system context).
-                if (iomad::has_capability('block/iomad_company_admin:createcourse', context_system::instance())) {
-                    $linkurl = "/blocks/iomad_company_admin/iomad_courses_form.php";
-                    $linkparams = $params;
-                    if (!empty($params['coursesearchtext'])) {
-                        $linkparams['coursesearch'] = $params['coursesearchtext'];
-                    }
-                    $linkparams['cloneid'] = $row->courseid;
-                    $linkparams['sesskey'] = sesskey();
-                    $cloneurl = new moodle_url($linkurl, $linkparams);
-                    $actionsoutput .= html_writer::tag(
-                        'a',
-                        html_writer::tag(
-                            'i',
-                            '',
-                            [
-                                'class' => 'icon fa fa-copy fa-fw ',
-                                'title' => get_string('copycoursetitle', 'backup', format_string($row->coursename)),
-                                'role' => 'img',
-                                'aria-label' => get_string('copycoursetitle', 'backup', format_string($row->coursename)),
-                            ]
-                        ),
-                        [
-                            'data-action' => 'show-copycourseform',
-                            'data-companycreatedcourse' => $companycreatedcourse,
-                            'data-courseid' => $row->courseid,
-                            'data-coursename' => format_string($row->coursename),
-                            'data-companyid' => $company->id,
-                            'role' => 'button',
-                            'href' => '#',
-                        ]
-                    );
-                }
-
-                // Handle course delete action.
-                if (iomad::has_capability('block/iomad_company_admin:deleteallcourses', $companycontext) ||
-                    ($row->shared == 0 &&
-                     (iomad::has_capability('block/iomad_company_admin:deletecourses', $companycontext) ||
-                      iomad::has_capability('block/iomad_company_admin:destroycourses', $companycontext)))) {
-                    $actionsoutput .= html_writer::tag(
-                        'a',
-                        html_writer::tag(
-                            'i',
-                            '',
-                            [
-                                'class' => 'icon fa fa-trash fa-fw ',
-                                'title' => get_string('delete'),
-                                'role' => 'img',
-                                'aria-label' => get_string('delete'),
-                            ]
-                        ),
-                        [
-                            'data-action' => 'show-deletecourseform',
-                            'data-courseid' => $row->courseid,
-                            'data-coursename' => format_string($row->coursename),
-                            'data-companyid' => $company->id,
-                            'role' => 'button',
-                            'href' => '#',
-                        ]
-                    );
-                }
-
-                // Handle course delegation action - give to company or remove.
-                if (($companycreatedcourse || $canbemanaged) &&
-                    iomad::has_capability('block/iomad_company_admin:delegatecourse', $companycontext)) {
-                    $linkurl = "/blocks/iomad_company_admin/iomad_courses_form.php";
-                    $linkparams = $params;
-                    if (!empty($params['coursesearchtext'])) {
-                        $linkparams['coursesearch'] = $params['coursesearchtext'];
-                    }
-                    $linkparams['delegateid'] = $row->courseid;
-                    $linkparams['sesskey'] = sesskey();
-                    if ($companycreatedcourse) {
-                        $linkparams['action'] = 'remove';
-                        $faicon = "fas fa-circle";
-                        $tooltip = get_string('takecontrol', 'block_iomad_company_admin', $row->coursename);
-                    } else if ($canbemanaged) {
-                        $linkparams['action'] = 'add';
-                        $faicon = "far fa-circle";
-                        $tooltip = get_string('givecontrol', 'block_iomad_company_admin', $row->coursename);
-                    }
-                    $manageurl = new moodle_url($linkurl, $linkparams);
-                    $actionsoutput .= html_writer::tag(
-                        'a',
-                        html_writer::tag(
-                            'i',
-                            '',
-                            [
-                                'class' => 'icon ' . $faicon . ' fa-fw ',
-                                'title' => $tooltip,
-                                'role' => 'img',
-                                'aria-label' => $tooltip,
-                            ]
-                        ),
-                        [
-                            'href' => $manageurl,
-                        ]
-                    );
-                }
-
-                $actionsoutput .= html_writer::end_tag('div');
             }
+
+            // The copy, delete and delegation actions each check their own capability.
+            // Handle course clone action (course_copy_form needs createcourse in the system context).
+            if (iomad::has_capability('block/iomad_company_admin:createcourse', context_system::instance())) {
+                $linkurl = "/blocks/iomad_company_admin/iomad_courses_form.php";
+                $linkparams = $params;
+                if (!empty($params['coursesearchtext'])) {
+                    $linkparams['coursesearch'] = $params['coursesearchtext'];
+                }
+                $linkparams['cloneid'] = $row->courseid;
+                $linkparams['sesskey'] = sesskey();
+                $cloneurl = new moodle_url($linkurl, $linkparams);
+                $actionsoutput .= html_writer::tag(
+                    'a',
+                    html_writer::tag(
+                        'i',
+                        '',
+                        [
+                            'class' => 'icon fa fa-copy fa-fw ',
+                            'title' => get_string('copycoursetitle', 'backup', format_string($row->coursename)),
+                            'role' => 'img',
+                            'aria-label' => get_string('copycoursetitle', 'backup', format_string($row->coursename)),
+                        ]
+                    ),
+                    [
+                        'data-action' => 'show-copycourseform',
+                        'data-companycreatedcourse' => $companycreatedcourse,
+                        'data-courseid' => $row->courseid,
+                        'data-coursename' => format_string($row->coursename),
+                        'data-companyid' => $company->id,
+                        'role' => 'button',
+                        'href' => '#',
+                    ]
+                );
+            }
+
+            // Handle course delete action.
+            if (iomad::has_capability('block/iomad_company_admin:deleteallcourses', $companycontext) ||
+                ($row->shared == 0 &&
+                 (iomad::has_capability('block/iomad_company_admin:deletecourses', $companycontext) ||
+                  iomad::has_capability('block/iomad_company_admin:destroycourses', $companycontext)))) {
+                $actionsoutput .= html_writer::tag(
+                    'a',
+                    html_writer::tag(
+                        'i',
+                        '',
+                        [
+                            'class' => 'icon fa fa-trash fa-fw ',
+                            'title' => get_string('delete'),
+                            'role' => 'img',
+                            'aria-label' => get_string('delete'),
+                        ]
+                    ),
+                    [
+                        'data-action' => 'show-deletecourseform',
+                        'data-courseid' => $row->courseid,
+                        'data-coursename' => format_string($row->coursename),
+                        'data-companyid' => $company->id,
+                        'role' => 'button',
+                        'href' => '#',
+                    ]
+                );
+            }
+
+            // Handle course delegation action - give to company or remove.
+            if (($companycreatedcourse || $canbemanaged) &&
+                iomad::has_capability('block/iomad_company_admin:delegatecourse', $companycontext)) {
+                $linkurl = "/blocks/iomad_company_admin/iomad_courses_form.php";
+                $linkparams = $params;
+                if (!empty($params['coursesearchtext'])) {
+                    $linkparams['coursesearch'] = $params['coursesearchtext'];
+                }
+                $linkparams['delegateid'] = $row->courseid;
+                $linkparams['sesskey'] = sesskey();
+                if ($companycreatedcourse) {
+                    $linkparams['action'] = 'remove';
+                    $faicon = "fas fa-circle";
+                    $tooltip = get_string('takecontrol', 'block_iomad_company_admin', $row->coursename);
+                } else if ($canbemanaged) {
+                    $linkparams['action'] = 'add';
+                    $faicon = "far fa-circle";
+                    $tooltip = get_string('givecontrol', 'block_iomad_company_admin', $row->coursename);
+                }
+                $manageurl = new moodle_url($linkurl, $linkparams);
+                $actionsoutput .= html_writer::tag(
+                    'a',
+                    html_writer::tag(
+                        'i',
+                        '',
+                        [
+                            'class' => 'icon ' . $faicon . ' fa-fw ',
+                            'title' => $tooltip,
+                            'role' => 'img',
+                            'aria-label' => $tooltip,
+                        ]
+                    ),
+                    [
+                        'href' => $manageurl,
+                    ]
+                );
+            }
+
+            $actionsoutput .= html_writer::end_tag('div');
         }
 
         return $actionsoutput;

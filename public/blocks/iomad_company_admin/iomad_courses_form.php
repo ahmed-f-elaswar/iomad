@@ -120,6 +120,14 @@ if (iomad::has_capability('block/iomad_company_admin:manageallcourses', $company
     $caneditall = false;
 }
 
+// The company to list comes from the request. Without manageallcourses it must be the selected company or, for course
+// managers, one of the companies the page's selector offers them: -1 (courses of no company), -2 (all courses) and
+// other companies would list other companies' courses.
+if (!$caneditall && $companyid != $mycompanyid &&
+        !($canedit && array_key_exists($companyid, company::get_companies_select(false)))) {
+    throw new required_capability_exception($companycontext, 'block/iomad_company_admin:manageallcourses', 'nopermissions', '');
+}
+
 // Set the url.
 $linkurl = new moodle_url($CFG->wwwroot . '/blocks/iomad_company_admin/iomad_courses_form.php');
 $linktext = get_string('iomad_courses_title', 'block_iomad_company_admin');
@@ -132,6 +140,9 @@ $PAGE->set_title($linktext);
 $PAGE->set_other_editing_capability('local/report_users:redocertificates');
 $PAGE->set_other_editing_capability('block/iomad_company_admin:managecourses');
 $PAGE->set_other_editing_capability('block/iomad_company_admin:manageallcourses');
+// Editing mode shows the course actions, including deletion of the company's own unshared courses.
+$PAGE->set_other_editing_capability('block/iomad_company_admin:deletecourses');
+$PAGE->set_other_editing_capability('block/iomad_company_admin:destroycourses');
 
 // Set the page heading.
 $PAGE->set_heading($linktext);
@@ -409,6 +420,14 @@ if ($canedit) {
         $tableheaders[] = '';
         $tablecolumns[] = 'actions';
     }
+} else if (!empty($USER->editing) &&
+        (iomad::has_capability('block/iomad_company_admin:deletecourses', $companycontext) ||
+         iomad::has_capability('block/iomad_company_admin:destroycourses', $companycontext) ||
+         iomad::has_capability('block/iomad_company_admin:deleteallcourses', $companycontext))) {
+    // Course deleters who do not manage courses get the actions column in editing mode; it offers only the actions
+    // their capabilities allow.
+    $tableheaders[] = '';
+    $tablecolumns[] = 'actions';
 }
 $table->set_sql($selectsql, $fromsql, $wheresql, $sqlparams);
 $table->define_baseurl($baseurl);
