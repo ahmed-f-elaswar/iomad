@@ -50,6 +50,14 @@ $company = new company($companyid);
 // Can we even do anything?
 iomad::require_capability('block/iomad_company_admin:company_course_users', $companycontext);
 
+// Check the department and the user belong to the company before anything about them is shown.
+if (!empty($departmentid) && !company::check_valid_department($companyid, $departmentid)) {
+    throw new moodle_exception('invaliddepartment', 'block_iomad_company_admin');
+}
+if (!company::check_valid_user($companyid, $userid, $departmentid)) {
+    throw new moodle_exception('invaliduserdepartment', 'block_iomad_company_management');
+}
+
 // Set the urls.
 $linkurl = new moodle_url('/blocks/iomad_company_admin/editusers.php');
 $formurl = new moodle_url('/blocks/iomad_company_admin/company_users_course_form.php');
@@ -83,16 +91,6 @@ if ($coursesform->is_cancelled() || optional_param('cancel', false, PARAM_BOOL))
 
 // Display the page.
 echo $OUTPUT->header();
-
-// Check the department is valid.
-if (!empty($departmentid) && !company::check_valid_department($companyid, $departmentid)) {
-    throw new moodle_exception('invaliddepartment', 'block_iomad_company_admin');
-}
-
-// Check the userid is valid.
-if (!company::check_valid_user($companyid, $userid, $departmentid)) {
-    throw new moodle_exception('invaliduserdepartment', 'block_iomad_company_management');
-}
 
 // Process the form.
 $coursesform->process();

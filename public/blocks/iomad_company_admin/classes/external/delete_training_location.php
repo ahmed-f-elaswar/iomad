@@ -53,7 +53,7 @@ class delete_training_location extends external_api {
      * @param mixed $classroomid
      */
     public static function execute($companyid, $classroomid) {
-        global $CFG, $DB;
+        global $CFG, $DB, $USER;
 
         // Parameter validation.
         [
@@ -74,10 +74,10 @@ class delete_training_location extends external_api {
         // Can we even do this?
         iomad::require_capability('block/iomad_company_admin:edit_groups', $companycontext);
 
-        // Check everything is OK.
+        // Check everything is OK: only one of the company's own training locations.
         $classroom = $DB->get_record(
             'local_iomad_training_locations',
-            ['id' => $classroomid],
+            ['id' => $classroomid, 'companyid' => $companyid],
             '*',
             MUST_EXIST
         );

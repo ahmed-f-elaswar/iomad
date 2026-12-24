@@ -52,6 +52,14 @@ $company = new company($companyid);
 // Can we even do anything?
 iomad::require_capability('block/iomad_company_admin:edit_departments', $companycontext);
 
+// The department to edit or move and its new parent come from the request: each must be one of the selected
+// company's departments (or of a child company, which company::create_department() refuses to change from here).
+foreach ([$departmentid, $deptid, $moveid, optional_param('moveparent', 0, PARAM_INT)] as $requested) {
+    if (!empty($requested) && !company::check_valid_department($companyid, $requested)) {
+        throw new moodle_exception('invaliddepartment', 'block_iomad_company_admin');
+    }
+}
+
 // Set the main department list URL.
 $departmentlist = new moodle_url('/blocks/iomad_company_admin/company_departments.php', ['deptid' => $departmentid]);
 

@@ -3754,6 +3754,14 @@ class company {
                                              bool $returnid=false): bool|int {
         global $DB;
         $newdepartment = [];
+        // An existing department is changed, and a parent taken, only within the given company: the department
+        // page sends both as requested, and saving would otherwise move a department into the company.
+        foreach ([$departmentid, $parentid] as $existing) {
+            if (!empty($existing) &&
+                !$DB->record_exists('local_iomad_company_departments', ['id' => $existing, 'companyid' => $companyid])) {
+                throw new moodle_exception('invaliddepartment', 'block_iomad_company_admin');
+            }
+        }
         if (!empty($departmentid)) {
             if ($departmentid == $parentid) {
                 return false;
