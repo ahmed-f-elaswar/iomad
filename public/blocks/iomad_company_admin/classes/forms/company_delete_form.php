@@ -31,6 +31,7 @@ use core_form\dynamic_form;
 use html_writer;
 use local_iomad\custom_context\context_company;
 use local_iomad\iomad;
+use moodle_exception;
 use moodle_url;
 
 /**
@@ -147,6 +148,11 @@ class company_delete_form extends dynamic_form {
         // Check permissions.
         $companycontext = context_company::instance($data->companyid);
         iomad::require_capability('block/iomad_company_admin:company_delete', $companycontext);
+
+        // A parent company's children would move to another parent; they are deleted first.
+        if ($DB->record_exists('local_iomad_companies', ['parentid' => $data->companyid])) {
+            throw new moodle_exception('companydeletechildren', 'local_iomad');
+        }
 
         // Generate an event to actually do the work.
         $eventother = ['companyid' => $data->companyid];

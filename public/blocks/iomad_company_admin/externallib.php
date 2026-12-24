@@ -627,6 +627,11 @@ It could very slow or timeout. The function is designed to search some specific 
                 throw new invalid_parameter_exception("Company id=$id does not exist");
             }
 
+            // A company keeps the parent it was created with.
+            if (isset($company['parentid']) && (int) $company['parentid'] !== (int) $oldcompany->parentid) {
+                throw new invalid_parameter_exception(get_string('companyparentunchangeable', 'local_iomad'));
+            }
+
             // Have we changed the contract end date?
             if (empty($company->isterminated) && !empty($company->companyterminated)) {
                 $company->isterminated = $company->companyterminated;

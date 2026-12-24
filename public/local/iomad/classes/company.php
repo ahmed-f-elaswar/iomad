@@ -176,6 +176,13 @@ class company {
         // If the company already exists, update it.
         if (!empty($data->id) && $DB->record_exists('local_iomad_companies', ['id' => $data->id])) {
             $oldcompany = $DB->get_record('local_iomad_companies', ['id' => $data->id]);
+            // A company keeps the parent it was created with: moving it to another parent, or out of its parent,
+            // is refused for everyone. Data without a parent keeps the current one.
+            if (!isset($data->parentid)) {
+                $data->parentid = $oldcompany->parentid;
+            } else if ((int) $data->parentid !== (int) $oldcompany->parentid) {
+                throw new moodle_exception('companyparentunchangeable', 'local_iomad');
+            }
             $DB->update_record('local_iomad_companies', $data);
             $companyid = $data->id;
 
@@ -493,6 +500,11 @@ class company {
                 mtrace("skipping company with id {$companyid}: Inadequate permissions");
             }
             return;
+        }
+
+        // Deleting a parent company would move its child companies to another parent; they are deleted first.
+        if ($DB->record_exists('local_iomad_companies', ['parentid' => $companyid])) {
+            throw new moodle_exception('companydeletechildren', 'local_iomad');
         }
 
         // Begin deletion.
