@@ -298,6 +298,7 @@ $string['privacy:metadata:local_iomad_track_certs'] = 'Local iomad track certifi
 $string['privacy:metadata:local_iomad_track_certs:filename'] = 'Certificate filename';
 $string['privacy:metadata:local_iomad_track_certs:id'] = 'Local IOMAD track certificate record ID';
 $string['privacy:metadata:local_iomad_track_certs:trackid'] = 'Certificate track ID';
+$string['privacy:metadata:preference:suspendedbycompany'] = 'Whether the user\'s account was suspended because they were suspended in their last active company; unsuspending them in a company lifts only such a suspension.';
 $string['purge_successful'] = 'The record for the user was successfully purged.';
 $string['purgerecord'] = 'Purge record';
 $string['purgerecordconfirm'] = 'This course report record for user \'{$a->username}\' and course \'{$a->coursename}\' <b>will be permanently deleted from all reports</b>. This can NOT be undone.<br>Are you sure you want to do this?';

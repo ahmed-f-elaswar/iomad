@@ -82,15 +82,15 @@ class delete_user extends external_api {
         // Check the user is valid.
         $user = $DB->get_record('user', ['id' => $userid], '*', MUST_EXIST);
 
-        // Check current user can do this.
-        if (!company::check_canedit_user($companyid, $userid)) {
+        // Check current user can do this: never themselves, and another manager only with editmanagers.
+        if (!company::check_canedit_user_status($companyid, $userid)) {
             $returnurl = new moodle_url($CFG->wwwroot . '/blocks/iomad_company_admin/editusers.php');
             throw new moodle_exception(
                 'nopermissions',
                 '',
                 $returnurl->out(),
                 get_string(
-                    'block/iomad_company_admin:deleteuser',
+                    'iomad_company_admin:deleteuser',
                     'block_iomad_company_admin'
                 )
             );

@@ -37,6 +37,7 @@ use core_privacy\local\request\writer;
 use context_system;
 use context_user;
 use core_user;
+use local_iomad\company_user;
 
 /**
  * Privacy Subsystem implementation for local_iomad.
@@ -49,7 +50,8 @@ use core_user;
 class provider implements
         \core_privacy\local\metadata\provider,
         \core_privacy\local\request\core_userlist_provider,
-        \core_privacy\local\request\plugin\provider {
+        \core_privacy\local\request\plugin\provider,
+        \core_privacy\local\request\user_preference_provider {
 
     /**
      * Return the fields which contain personal data.
@@ -132,7 +134,22 @@ class provider implements
             'privacy:metadata:local_iomad_emails'
         );
 
+        $collection->add_user_preference(company_user::SUSPENDED_BY_COMPANY_PREFERENCE,
+            'privacy:metadata:preference:suspendedbycompany');
+
         return $collection;
+    }
+
+    /**
+     * Export the user preference that marks an account suspension set by a company suspension.
+     *
+     * @param int $userid
+     */
+    public static function export_user_preferences(int $userid) {
+        if (get_user_preferences(company_user::SUSPENDED_BY_COMPANY_PREFERENCE, null, $userid) !== null) {
+            writer::export_user_preference('local_iomad', company_user::SUSPENDED_BY_COMPANY_PREFERENCE,
+                transform::yesno(true), get_string('privacy:metadata:preference:suspendedbycompany', 'local_iomad'));
+        }
     }
 
     /**

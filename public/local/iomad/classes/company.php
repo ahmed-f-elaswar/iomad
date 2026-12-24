@@ -5034,6 +5034,31 @@ class company {
     }
 
     /**
+     * Check if the current user can suspend, unsuspend or delete a user in a company
+     *
+     * As check_canedit_user(), except that nobody changes their own status and that another manager of the
+     * company (a company manager, also one inherited from a parent company, or a department manager) is
+     * changed only by holders of block/iomad_company_admin:editmanagers. The company user list offers these
+     * actions on the same terms; the web services take the user and company as sent.
+     *
+     * @param integer $companyid
+     * @param integer $userid
+     * @return bool
+     */
+    public static function check_canedit_user_status(int $companyid, int $userid): bool {
+        global $DB, $USER;
+
+        if ($userid == $USER->id || !self::check_canedit_user($companyid, $userid)) {
+            return false;
+        }
+        if ($DB->record_exists_select('local_iomad_company_users', 'companyid = :companyid AND userid = :userid
+                                       AND managertype <> 0', ['companyid' => $companyid, 'userid' => $userid])) {
+            return iomad::has_capability('block/iomad_company_admin:editmanagers', context_company::instance($companyid));
+        }
+        return true;
+    }
+
+    /**
      * Check that a license id is valid for the company id
      *
      * @param integer $companyid

@@ -53,6 +53,12 @@ require_once($CFG->dirroot.'/user/lib.php');
 class company_user {
 
     /**
+     * User preference that marks an account suspension set by suspend() when the user had no other active company:
+     * only such a suspension is lifted again by unsuspend(), never one an administrator set.
+     */
+    public const SUSPENDED_BY_COMPANY_PREFERENCE = 'local_iomad_suspendedbycompany';
+
+    /**
      *  Creates a user using company user defaults and attaches it to a company
      * If required a password will be emailed when the cron job runs
      *
@@ -521,6 +527,11 @@ class company_user {
 
         // Only really suspend the user if they aren't in any other company.
         if (!$DB->get_records('local_iomad_company_users', ['userid' => $userid, 'suspended' => 0])) {
+            // Remember that the company suspension, not an administrator, suspended the account.
+            if (empty($DB->get_field('user', 'suspended', ['id' => $userid]))) {
+                set_user_preference(self::SUSPENDED_BY_COMPANY_PREFERENCE, 1, $userid);
+            }
+
             // Mark user as suspended.
             $DB->set_field('user', 'suspended', 1, ['id' => $userid]);
 
@@ -552,8 +563,12 @@ class company_user {
             'companyid' => $company->id,
         ]);
 
-        // Mark user as suspended.
-        $DB->set_field('user', 'suspended', 0, ['id' => $userid]);
+        // Lift the account suspension only when a company suspension set it: an administrator's suspension of the
+        // account stays until an administrator lifts it.
+        if ($DB->record_exists('user_preferences', ['userid' => $userid, 'name' => self::SUSPENDED_BY_COMPANY_PREFERENCE])) {
+            $DB->set_field('user', 'suspended', 0, ['id' => $userid]);
+            unset_user_preference(self::SUSPENDED_BY_COMPANY_PREFERENCE, $userid);
+        }
     }
 
     /**
