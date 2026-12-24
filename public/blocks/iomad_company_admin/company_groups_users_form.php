@@ -65,6 +65,20 @@ $company = new company($companyid);
 // Can we even do this?
 iomad::require_capability('block/iomad_company_admin:assign_groups', $companycontext);
 
+// The course must belong to or be shared with the company, and the group must be one of the company's
+// groups in it: the forms below create the company's default group in the course and move company users
+// into the group.
+if (!empty($selectedcourse) && !company::course_available_to_company($companyid, $selectedcourse)) {
+    throw new moodle_exception('invalidcourseid', 'error');
+}
+if (!empty($selectedgroup) && !$DB->record_exists('local_iomad_company_course_groups', [
+        'companyid' => $companyid,
+        'courseid' => $selectedcourse,
+        'groupid' => $selectedgroup,
+    ])) {
+    throw new moodle_exception('invalidgroupid', 'error');
+}
+
 // Set the dashboard page URL.
 $companylist = new moodle_url($CFG->wwwroot .'/blocks/iomad_company_admin/index.php');
 

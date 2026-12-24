@@ -60,6 +60,12 @@ $company = new company($companyid);
 // Can we even do anything?
 iomad::require_capability('block/iomad_company_admin:edit_groups', $companycontext);
 
+// The selected course must belong to or be shared with the company: the page creates the company's default
+// group in it.
+if (!empty($selectedcourse) && !company::course_available_to_company($companyid, $selectedcourse)) {
+    throw new moodle_exception('invalidcourseid', 'error');
+}
+
 // Set the dashboard URL.
 $companylist = new moodle_url($CFG->wwwroot .'/blocks/iomad_company_admin/index.php');
 

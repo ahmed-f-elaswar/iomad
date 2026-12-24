@@ -4303,7 +4303,29 @@ class company {
     // Shared course stuff.
 
     /**
+     * Whether a course belongs to, or is shared with, a company.
+     *
+     * True for a course assigned to the company (closed shared courses are assigned to each company they are
+     * shared with) and for an open shared course, which every company may use.
+     *
+     * @param integer $companyid
+     * @param integer $courseid
+     * @return bool
+     */
+    public static function course_available_to_company(int $companyid, int $courseid): bool {
+        global $DB;
+
+        return $DB->record_exists('local_iomad_company_courses', ['companyid' => $companyid, 'courseid' => $courseid])
+            || $DB->record_exists('local_iomad_company_shared_courses', ['companyid' => $companyid, 'courseid' => $courseid])
+            || $DB->record_exists('local_iomad_courses', ['courseid' => $courseid, 'shared' => 1]);
+    }
+
+    /**
      * Create a company group for this course id
+     *
+     * Group data sent by a form must stay within the company: an existing group is updated only when it is
+     * one of the company's groups in that course, and a new named group is created only in a course that
+     * belongs to or is shared with the company.
      *
      * @param integer $companyid
      * @param integer $courseid
@@ -4313,6 +4335,18 @@ class company {
     public static function create_company_course_group(int $companyid, int $courseid, $groupdata = null ): int {
         global $CFG, $DB;
         require_once($CFG->dirroot.'/group/lib.php');
+
+        if (!empty($groupdata)) {
+            if (!empty($groupdata->groupid)) {
+                if (!$DB->record_exists('local_iomad_company_course_groups', ['companyid' => $companyid,
+                                                                             'courseid' => $courseid,
+                                                                             'groupid' => $groupdata->groupid])) {
+                    throw new moodle_exception('invalidgroupid', 'error');
+                }
+            } else if (!self::course_available_to_company($companyid, $courseid)) {
+                throw new moodle_exception('invalidcourseid', 'error');
+            }
+        }
 
         // Creates a company group within a shared course.
         $company = $DB->get_record('local_iomad_companies', ['id' => $companyid]);
