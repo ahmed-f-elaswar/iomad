@@ -43,11 +43,12 @@ if (!$nugget = $DB->get_record('block_iomad_microlearning_nuggets', ['id' => $nu
     throw new moodle_exception('invalidnugget', 'block_iomad_microlearning');
 }
 
-// Are we already logged in?
+// Are we already logged in? An access key signs the user in only while microlearning is enabled on the site;
+// otherwise the user signs in as usual.
 $allowcontinue = false;
 if (isloggedin() && !isguestuser()) {
     $allowcontinue = true;
-} else if ($DB->get_record_sql(
+} else if (array_key_exists('iomad_microlearning', \core\plugininfo\block::get_enabled_plugins() ?? []) && $DB->get_record_sql(
     "SELECT id FROM {block_iomad_microlearning_thread_users}
      WHERE userid = :userid
      AND nuggetid = :nuggetid

@@ -57,12 +57,15 @@ class helper {
     const INVOICESTATUS_PAID = 'p';
 
     /**
-     * Do we need this?
+     * Refuses the shop while the IOMAD eCommerce block is disabled on the site.
      *
      * @return void
      */
     public static function require_commerce_enabled() {
-        return;
+        if (!array_key_exists('iomad_commerce', \core\plugininfo\block::get_enabled_plugins() ?? [])) {
+            throw new \core\exception\moodle_exception('payment_provider_disabled', 'block_iomad_commerce', '',
+                get_string('pluginname', 'block_iomad_commerce'));
+        }
     }
 
     /**
