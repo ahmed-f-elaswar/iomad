@@ -148,7 +148,7 @@
 {{/downloadcerts}}
 <div id="block-iomad-mycourses-view-{{uniqid}}" class="block-iomad-mycourses" data-region="iomad_mycourses">
     <ul class="nav nav-tabs" role="tablist">
-        <li class="nav-item">
+        <li class="nav-item" role="presentation">
             <a class="nav-link {{#viewingavailable}}active{{/viewingavailable}}"
                       href="#iomad_mycourses_available_view"
                       role="tab"
@@ -158,7 +158,7 @@
                 {{#str}} availableheader, block_iomad_mycourses {{/str}}
             </a>
         </li>
-        <li class="nav-item">
+        <li class="nav-item" role="presentation">
             <a class="nav-link {{#viewinginprogress}}active{{/viewinginprogress}}"
                       href="#iomad_mycourses_inprogress_view"
                       role="tab"
@@ -168,7 +168,7 @@
                 {{#str}} inprogressheader, block_iomad_mycourses {{/str}}
             </a>
         </li>
-        <li class="nav-item">
+        <li class="nav-item" role="presentation">
             <a class="nav-link {{#viewingcompleted}}active{{/viewingcompleted}}"
                       href="#iomad_mycourses_completed_view"
                       role="tab"
@@ -179,7 +179,7 @@
             </a>
         </li>
         {{#usemandatory}}
-            <li class="nav-item">
+            <li class="nav-item" role="presentation">
                 <a class="nav-link {{#viewingmandatory}}active{{/viewingmandatory}}"
                           href="#mycourses_mandatory_view"
                         role="tab"
